@@ -54,16 +54,10 @@
 //! the staleness fail-safe (a reopened file whose spec != the object's
 //! attributes → `relm_error_trace`).
 
-use std::collections::HashMap;
+use crate::spill_ipc;
 use std::fs::{File, OpenOptions};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
-use std::sync::Arc;
 use std::thread::JoinHandle;
-
-use arrow_array::builder::{Float32Builder, StringBuilder, UInt32Builder};
-use arrow_array::{ArrayRef, RecordBatch};
-use arrow_ipc::writer::StreamWriter;
-use arrow_schema::{DataType, Field, Schema, SchemaRef};
 
 use crate::error::RebirthError;
 use crate::trace::CaptureRow;
@@ -203,9 +197,14 @@ fn writer_loop(
     receiver: Receiver<CaptureRow>,
     meta: SpillMeta,
 ) -> Result<u64, RebirthError> {
-    let schema = Arc::new(build_schema(&meta));
-    let mut writer = StreamWriter::try_new(file, &schema).map_err(arrow_err)?;
-
+    let mut writer = file;
+    let metadata = vec![
+        (META_FORMAT, FORMAT_VERSION.to_owned()),
+        (META_TRACE_ID, meta.trace_id),
+        (META_MODEL, meta.model),
+        (META_SPEC, meta.spec),
+    ];
+    spill_ipc::write_schema(&mut writer, &metadata)?;
     let mut group: Vec<CaptureRow> = Vec::new();
     let mut group_key: Option<(u32, u32)> = None;
     let mut total_rows: u64 = 0;
@@ -218,98 +217,29 @@ fn writer_loop(
     for row in receiver.iter() {
         let key = (row.prompt_id, row.layer);
         if group_key.is_some() && group_key != Some(key) {
-            total_rows += flush_group(&mut writer, &schema, &group, meta.n_embd)?;
+            total_rows += flush_group(&mut writer, &group, meta.n_embd)?;
             group.clear();
         }
         group_key = Some(key);
         group.push(row);
     }
     if !group.is_empty() {
-        total_rows += flush_group(&mut writer, &schema, &group, meta.n_embd)?;
+        total_rows += flush_group(&mut writer, &group, meta.n_embd)?;
     }
 
-    writer.finish().map_err(arrow_err)?;
+    spill_ipc::finish(&mut writer)?;
     Ok(total_rows)
 }
 
-/// The 7-column `relm_trace` schema with the on-disk encodings (float32
-/// `value`, plain UTF-8 `token`/`component` — see the module note on why not
-/// dictionary) plus the integrity metadata.
-fn build_schema(meta: &SpillMeta) -> Schema {
-    let fields = vec![
-        Field::new("prompt_id", DataType::UInt32, false),
-        Field::new("token_pos", DataType::UInt32, false),
-        Field::new("token", DataType::Utf8, true),
-        Field::new("layer", DataType::UInt32, false),
-        Field::new("component", DataType::Utf8, false),
-        Field::new("neuron", DataType::UInt32, false),
-        Field::new("value", DataType::Float32, false),
-    ];
-    let mut metadata = HashMap::new();
-    metadata.insert(META_FORMAT.to_string(), FORMAT_VERSION.to_string());
-    metadata.insert(META_TRACE_ID.to_string(), meta.trace_id.clone());
-    metadata.insert(META_MODEL.to_string(), meta.model.clone());
-    metadata.insert(META_SPEC.to_string(), meta.spec.clone());
-    Schema::new(fields).with_metadata(metadata)
-}
-
-/// Expand one `(prompt, layer)` group of [`CaptureRow`]s into a record batch:
-/// each captured row (one `(prompt, pos, layer, component)`) becomes `n_embd`
-/// long-format rows, one per neuron. Returns the batch's row count.
-fn flush_group(
-    writer: &mut StreamWriter<File>,
-    schema: &SchemaRef,
-    group: &[CaptureRow],
-    n_embd: usize,
-) -> Result<u64, RebirthError> {
-    let n_rows = group.len() * n_embd;
-    let mut prompt_id = UInt32Builder::with_capacity(n_rows);
-    let mut token_pos = UInt32Builder::with_capacity(n_rows);
-    let mut token = StringBuilder::new();
-    let mut layer = UInt32Builder::with_capacity(n_rows);
-    let mut component = StringBuilder::new();
-    let mut neuron = UInt32Builder::with_capacity(n_rows);
-    let mut value = Float32Builder::with_capacity(n_rows);
-
-    for row in group {
-        let comp = row.component.as_str();
-        for (k, &v) in row.values.iter().enumerate() {
-            prompt_id.append_value(row.prompt_id);
-            token_pos.append_value(row.token_pos);
-            match &row.token {
-                Some(piece) => token.append_value(piece),
-                None => token.append_null(),
-            }
-            layer.append_value(row.layer);
-            component.append_value(comp);
-            neuron.append_value(k as u32);
-            value.append_value(v);
-        }
+/// Keep contiguous prompt/layer batches and encode the original neuron indices.
+fn flush_group(writer: &mut File, group: &[CaptureRow], width: usize) -> Result<u64, RebirthError> {
+    if group.iter().any(|r| r.values.len() != width) {
+        return Err(crate::live_state::trace_error(
+            "Spill capture width differs from the admitted width",
+        ));
     }
-
-    let columns: Vec<ArrayRef> = vec![
-        Arc::new(prompt_id.finish()),
-        Arc::new(token_pos.finish()),
-        Arc::new(token.finish()),
-        Arc::new(layer.finish()),
-        Arc::new(component.finish()),
-        Arc::new(neuron.finish()),
-        Arc::new(value.finish()),
-    ];
-    let batch = RecordBatch::try_new(schema.clone(), columns).map_err(arrow_err)?;
-    writer.write(&batch).map_err(arrow_err)?;
-    Ok(n_rows as u64)
-}
-
-/// Map an Arrow error to a classed trace error (the R user sees
-/// `relm_error_trace` — a spill write failed).
-fn arrow_err<E: std::fmt::Display>(e: E) -> RebirthError {
-    RebirthError::Trace {
-        reason: format!(
-            "Failed to write the activation trace to its spill file ({e}). \
-             The disk may be full or the spill directory unwritable."
-        ),
-    }
+    let parts = group.iter().map(|r| (r, 0, r.values.as_slice()));
+    Ok(spill_ipc::write_batch(writer, parts)? as u64)
 }
 
 #[cfg(test)]

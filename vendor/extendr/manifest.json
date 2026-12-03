@@ -1,5 +1,5 @@
 {
-  "cargo_lock_sha256": "479c83c69654b7efd1f8321192eeed42c77f43c423da4df1e1bef247078a2dcd",
+  "cargo_lock_sha256": "54b8a0480ed5a053f2f2c3087264dd9ff0d8fe2be1a426811302e4cc8b9839a6",
   "changed": {
     "extendr-api-0.9.0/src/robj/rinternals.rs": {
       "patched": "2fb044366bf57fec0c58476d427dd111c5b58b37c59f0d674971481d7cb13b9a",

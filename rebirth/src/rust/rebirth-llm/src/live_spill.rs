@@ -5,12 +5,9 @@ use crate::live_state::{
     trace_error, LiveEstimate, LiveRequest, LiveSpillReport, LIVE_BATCH_ROWS, LIVE_SPILL_BYTES,
     LIVE_TRANSPORT_BYTES,
 };
+use crate::spill_ipc::{self, Metadata};
 use crate::{CaptureRow, RebirthError, SpillReport};
-use arrow_array::builder::{Float32Builder, StringBuilder, UInt32Builder};
-use arrow_array::{ArrayRef, RecordBatch};
-use arrow_ipc::writer::StreamWriter;
-use arrow_schema::{DataType, Field, Schema};
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::path::PathBuf;
@@ -323,10 +320,9 @@ fn schema(
     prompt_count: usize,
     source_pos: u32,
     batch_bytes: u64,
-) -> Arc<Schema> {
-    let mut metadata = HashMap::with_capacity(10);
-    for (key, value) in [
-        ("relm.spill_format", "1".to_owned()),
+) -> Metadata {
+    vec![
+        ("relm.spill_format", "1".into()),
         ("relm.trace_id", nonce.into()),
         ("relm.model", model.into()),
         ("relm.spec", spec.into()),
@@ -336,24 +332,9 @@ fn schema(
         ("relm.source_pos", (source_pos + 1).to_string()),
         ("relm.live_batch_rows", LIVE_BATCH_ROWS.to_string()),
         ("relm.live_batch_bytes", batch_bytes.to_string()),
-    ] {
-        metadata.insert(key.into(), value.into_boxed_str().into_string());
-    }
-    Arc::new(
-        Schema::new(vec![
-            Field::new("prompt_id", DataType::UInt32, false),
-            Field::new("token_pos", DataType::UInt32, false),
-            Field::new("token", DataType::Utf8, true),
-            Field::new("layer", DataType::UInt32, false),
-            Field::new("component", DataType::Utf8, false),
-            Field::new("neuron", DataType::UInt32, false),
-            Field::new("value", DataType::Float32, false),
-        ])
-        .with_metadata(metadata),
-    )
+    ]
 }
-/// IPC sizing is metadata-only: an exact maximum-width schema and a tiny
-/// nullable prototype exercise all seven field nodes and sixteen buffers.
+/// Upper bounds on the seven-column IPC schema, batch and per-call resources.
 #[derive(Default)]
 pub(crate) struct ArrowBounds {
     pub schema_frame: u64,
@@ -405,50 +386,8 @@ pub(crate) fn arrow_bounds(
     token: u64,
 ) -> Result<ArrowBounds, RebirthError> {
     use crate::live_state::{add, mul, sum, LIVE_BATCH_BYTES, LIVE_MAX_STATES};
-    use arrow_array::{Float32Array, StringArray, UInt32Array};
-    use arrow_ipc::writer::{DictionaryTracker, EncodedData, IpcDataGenerator, IpcWriteOptions};
     use std::mem::size_of;
-    let prototype_schema = Arc::new(Schema::new(vec![
-        Field::new("prompt_id", DataType::UInt32, true),
-        Field::new("token_pos", DataType::UInt32, true),
-        Field::new("token", DataType::Utf8, true),
-        Field::new("layer", DataType::UInt32, true),
-        Field::new("component", DataType::Utf8, true),
-        Field::new("neuron", DataType::UInt32, true),
-        Field::new("value", DataType::Float32, true),
-    ]));
-    // One non-null and one null row force nonempty value and validity buffers.
-    // FieldNode/Buffer entries are fixed-width structs; row counts do not change
-    // framed metadata length once the record/body lengths are nonzero.
-    let integers: ArrayRef = Arc::new(UInt32Array::from(vec![Some(1), None]));
-    let strings: ArrayRef = Arc::new(StringArray::from(vec![Some("x"), None]));
-    let floats: ArrayRef = Arc::new(Float32Array::from(vec![Some(1.0), None]));
-    let prototype = RecordBatch::try_new(
-        prototype_schema,
-        vec![
-            integers.clone(),
-            integers.clone(),
-            strings.clone(),
-            integers.clone(),
-            strings,
-            integers,
-            floats,
-        ],
-    )
-    .map_err(|e| trace_error(e.to_string()))?;
-    let options = IpcWriteOptions::default();
-    let generator = IpcDataGenerator::default();
-    let mut tracker = DictionaryTracker::new(false);
-    let (dictionaries, encoded) = generator
-        .encode(&prototype, &mut tracker, &options, &mut Default::default())
-        .map_err(|e| trace_error(e.to_string()))?;
-    if !dictionaries.is_empty() {
-        return Err(trace_error(
-            "live Arrow prototype unexpectedly has dictionaries",
-        ));
-    }
-    let record_message = encoded.ipc_message.len() as u64;
-    let record_frame = align64(add(record_message, 8)?)?;
+    let record_frame = spill_ipc::RECORD_FRAME as u64;
     let mut batch_bytes = LIVE_BATCH_BYTES;
     for component in &request.components {
         batch_bytes = batch_bytes.max(add(
@@ -472,13 +411,8 @@ pub(crate) fn arrow_bounds(
         i32::MAX as u32 - 1,
         batch_bytes,
     );
-    let schema_encoded = generator.schema_to_bytes_with_dictionary_tracker(
-        &maximum_schema,
-        &mut DictionaryTracker::new(false),
-        &options,
-    );
-    let schema_message = schema_encoded.ipc_message.len() as u64;
-    let schema_frame = align64(add(schema_message, 8)?)?;
+    let (schema_capacity, schema_scratch) = spill_ipc::schema_sizes(&maximum_schema)?;
+    let schema_frame = schema_capacity as u64;
     let mut records = 0;
     // Reserve the complete admitted frame remainder for every encoded body,
     // including encoded-vector growth. Runtime rows per fragment are fixed from
@@ -500,55 +434,26 @@ pub(crate) fn arrow_bounds(
         }
     }
     let per_file = sum(&[schema_frame, 8, mul(request.layers.len() as u64, records)?])?;
-    // Source-derived growth peaks: FlatBuffer field locations cap8*8, vtables
-    // cap32*4; IPC nodes cap8*16, buffers cap16*16; schema offsets7*4,
-    // sorted key pointers10*pointer and metadata offsets10*4. No shared-string
-    // pool, compression or dictionaries. 18 is the largest transient vtable.
-    let workspace = sum(&[
-        mul(4, add(schema_message.max(record_message), 18)?)?,
-        3 * (8 * 8 + 32 * 4 + 8 * 16 + 16 * 16) / 2,
-        7 * 4 + 10 * size_of::<usize>() as u64 + 10 * 4,
-        7 * size_of::<EncodedData>() as u64,
-        8 * size_of::<Vec<u8>>() as u64,
-        size_of::<DictionaryTracker>() as u64,
-    ])?;
-    let metadata_strings = maximum_schema
-        .metadata()
+    // The encoder owns one capped C arena for a single message. Input and
+    // output column bodies coexist and are charged separately by preflight.
+    let workspace = add(schema_capacity as u64, schema_scratch as u64)?
+        .max(spill_ipc::record_workspace() as u64);
+    let metadata_heap = maximum_schema
         .iter()
-        .try_fold(0_u64, |n, (k, v)| {
-            add(n, add(k.capacity() as u64, v.capacity() as u64)?)
-        })?;
-    let field_strings = maximum_schema
-        .fields()
-        .iter()
-        .try_fold(0_u64, |n, f| add(n, f.name().capacity() as u64))?;
-    // HashMap::with_capacity(10) uses16 buckets; each bucket includes its
-    // control byte and a (String,String), plus the16-byte group sentinel.
-    let schema_heap = sum(&[
-        size_of::<Schema>() as u64,
-        2 * size_of::<usize>() as u64,
-        7 * (size_of::<Field>() + size_of::<Arc<Field>>() + 2 * size_of::<usize>()) as u64,
-        16 * (size_of::<(String, String)>() + 1) as u64 + 16,
-        metadata_strings,
-        field_strings,
-    ])?;
+        .try_fold(0u64, |n, (_, v)| add(n, v.capacity() as u64))?;
     let fixed = sum(&[
         size_of::<Queue>() as u64 + 2 * size_of::<usize>() as u64,
-        // The boxed enum variants own these full heap pointees. Their Box
-        // pointers are separately embedded in CaptureSink/LiveTrace and counted
-        // by the compiled dispatcher/snapshot/state sizes. Keep both pointee
-        // slots in this conservative sum even as the owning enums shrink.
         size_of::<LiveSpillSink>() as u64,
         size_of::<LiveSpillReport>() as u64,
         size_of::<Complete>() as u64,
         size_of::<OwnedLiveFile>() as u64,
-        size_of::<StreamWriter<LimitedFile>>() as u64,
-        size_of::<RecordBatch>() as u64,
-        7 * (size_of::<ArrayRef>() + 2 * size_of::<usize>()) as u64,
-        4 * (size_of::<UInt32Array>() + size_of::<UInt32Builder>()) as u64,
-        (size_of::<Float32Array>() + size_of::<Float32Builder>()) as u64,
-        2 * (size_of::<StringArray>() + size_of::<StringBuilder>()) as u64,
-        schema_heap,
+        size_of::<LimitedFile>() as u64,
+        size_of::<Metadata>() as u64,
+        (maximum_schema.capacity() * size_of::<(&str, String)>()) as u64,
+        // Two C slice descriptors per metadata entry, plus both stack-only
+        // descriptor arrays for column offsets, lengths, and buffer views.
+        20 * (size_of::<usize>() as u64 + 8) + 16 * (5 * size_of::<usize>() as u64 + 8),
+        metadata_heap,
     ])?;
     Ok(ArrowBounds {
         schema_frame,
@@ -566,21 +471,18 @@ fn writer_loop(
     file: File,
     owner: OwnedLiveFile,
     queue: &Queue,
-    schema: Arc<Schema>,
+    schema: Metadata,
     batch_bytes: u64,
     record_frame: u64,
     maximum_piece: u64,
     limit: u64,
 ) -> Result<Complete, RebirthError> {
-    let mut writer = StreamWriter::try_new(
-        LimitedFile {
-            file,
-            written: 0,
-            limit,
-        },
-        &schema,
-    )
-    .map_err(|e| trace_error(e.to_string()))?;
+    let mut writer = LimitedFile {
+        file,
+        written: 0,
+        limit,
+    };
+    spill_ipc::write_schema(&mut writer, &schema)?;
     let mut total = 0_u64;
     loop {
         let row = {
@@ -634,46 +536,12 @@ fn writer_loop(
                 return Err(trace_error("live writer cancelled"));
             }
             let n = values.len();
-            let mut prompt = UInt32Builder::with_capacity(n);
-            let mut positions = UInt32Builder::with_capacity(n);
-            let mut tokens = StringBuilder::with_capacity(
-                n,
-                n.checked_mul(label.len())
-                    .ok_or_else(|| trace_error("live string allocation overflow"))?,
-            );
-            let mut layers = UInt32Builder::with_capacity(n);
-            let mut components = StringBuilder::with_capacity(n, n * component.len());
-            let mut neurons = UInt32Builder::with_capacity(n);
-            let mut output = Float32Builder::with_capacity(n);
-            for (offset, &value) in values.iter().enumerate() {
-                prompt.append_value(row.prompt_id);
-                positions.append_value(row.token_pos);
-                if row.token.is_some() {
-                    tokens.append_value(label);
-                } else {
-                    tokens.append_null();
-                }
-                layers.append_value(row.layer);
-                components.append_value(component);
-                neurons.append_value((chunk_id * chunk + offset) as u32);
-                output.append_value(value);
-            }
-            let columns: Vec<ArrayRef> = vec![
-                Arc::new(prompt.finish()),
-                Arc::new(positions.finish()),
-                Arc::new(tokens.finish()),
-                Arc::new(layers.finish()),
-                Arc::new(components.finish()),
-                Arc::new(neurons.finish()),
-                Arc::new(output.finish()),
-            ];
-            let batch = RecordBatch::try_new(schema.clone(), columns)
-                .map_err(|e| trace_error(e.to_string()))?;
-            let before = writer.get_ref().written;
-            writer
-                .write(&batch)
-                .map_err(|e| trace_error(e.to_string()))?;
-            if writer.get_ref().written - before > batch_bytes {
+            let before = writer.written;
+            spill_ipc::write_batch(
+                &mut writer,
+                std::iter::once((&row, chunk_id * chunk, values)),
+            )?;
+            if writer.written - before > batch_bytes {
                 return Err(trace_error(
                     "encoded live Arrow batch exceeds its advertised bound",
                 ));
@@ -683,19 +551,21 @@ fn writer_loop(
                 .ok_or_else(|| trace_error("live Arrow row count overflow"))?;
         }
     }
-    writer.finish().map_err(|e| trace_error(e.to_string()))?;
+    spill_ipc::finish(&mut writer)?;
     Ok(Complete {
         file: owner,
         rows: total,
-        bytes: writer.get_ref().written,
+        bytes: writer.written,
     })
 }
 
 #[cfg(test)]
+#[path = "../tests/support/ipc_reader.rs"]
+mod ipc_reader;
+
+#[cfg(test)]
 mod tests {
     use super::*;
-    use arrow_array::{Float32Array, UInt32Array};
-    use arrow_ipc::reader::StreamReader;
     use std::sync::atomic::{AtomicU64, Ordering};
     static NEXT: AtomicU64 = AtomicU64::new(1);
     fn setup() -> (LiveRequest, LiveEstimate, PathBuf) {
@@ -741,8 +611,7 @@ mod tests {
         let path = PathBuf::from(&completed.report.path);
         assert!(path.exists());
         assert!(completed.serialized_bytes <= e.spill_bytes / 2);
-        let reader = StreamReader::try_new(File::open(&path).unwrap(), None).unwrap();
-        let metadata = reader.schema().metadata().clone();
+        let (metadata, batches) = ipc_reader::read(&path);
         assert_eq!(metadata["relm.position_space"], "model_context");
         assert_eq!(metadata["relm.source_pos"], "12");
         assert_eq!(metadata["relm.prompt_token_count"], "12");
@@ -750,30 +619,13 @@ mod tests {
         assert_eq!(metadata["relm.spec"], completed.spec_key);
         assert_eq!(metadata["relm.live_batch_bytes"], e.batch_bytes.to_string());
         let mut total = 0;
-        for batch in reader {
-            let batch = batch.unwrap();
-            assert!(batch.num_rows() <= LIVE_BATCH_ROWS);
-            let neuron = batch
-                .column(5)
-                .as_any()
-                .downcast_ref::<UInt32Array>()
-                .unwrap();
-            let layer = batch
-                .column(3)
-                .as_any()
-                .downcast_ref::<UInt32Array>()
-                .unwrap();
-            let value = batch
-                .column(6)
-                .as_any()
-                .downcast_ref::<Float32Array>()
-                .unwrap();
-            for i in 0..batch.num_rows() {
-                assert_eq!(neuron.value(i) as usize, total % e.hidden_size);
-                assert_eq!(
-                    value.value(i),
-                    neuron.value(i) as f32 + layer.value(i) as f32 * 10000.0
-                );
+        for batch in batches {
+            assert!(batch.rows <= LIVE_BATCH_ROWS);
+            for i in 0..batch.rows {
+                let neuron = batch.integer(13, i);
+                let layer = batch.integer(8, i);
+                assert_eq!(neuron as usize, total % e.hidden_size);
+                assert_eq!(batch.value(i), neuron as f32 + layer as f32 * 10000.0);
                 total += 1;
             }
         }
@@ -854,15 +706,13 @@ mod tests {
             assert!(completed.serialized_bytes <= e.spill_bytes / 2);
             total += completed.serialized_bytes;
             assert!(total <= e.spill_bytes);
-            let reader =
-                StreamReader::try_new(File::open(&completed.report.path).unwrap(), None).unwrap();
+            let (_, records) = ipc_reader::read(&completed.report.path);
             let mut batches = 0;
             let mut rows = 0;
-            for batch in reader {
-                let batch = batch.unwrap();
-                assert_eq!(batch.num_rows(), admitted_n);
+            for batch in records {
+                assert_eq!(batch.rows, admitted_n);
                 batches += 1;
-                rows += batch.num_rows();
+                rows += batch.rows;
             }
             assert_eq!(batches, 32);
             assert_eq!(rows, e.hidden_size);
@@ -873,8 +723,6 @@ mod tests {
     }
     #[test]
     fn live_spill_shorter_label_body_fits_reserved_workspace() {
-        use arrow_array::{ArrayRef, StringArray};
-        use arrow_ipc::writer::{DictionaryTracker, IpcDataGenerator, IpcWriteOptions};
         let (mut req, _, _) = setup();
         req.layers = vec![0];
         req.components = vec![crate::Component::Residual];
@@ -900,40 +748,21 @@ mod tests {
         )
         .unwrap();
         assert!(actual_n > worst_n);
-        let label = "x".repeat(250_000);
-        let integers: ArrayRef = Arc::new(UInt32Array::from(vec![1; actual_n]));
-        let tokens: ArrayRef = Arc::new(StringArray::from(vec![label.as_str(); actual_n]));
-        let components: ArrayRef = Arc::new(StringArray::from(vec![component; actual_n]));
-        let values: ArrayRef = Arc::new(Float32Array::from(vec![1.0; actual_n]));
-        let schema = schema("test", "synthetic", "live-test", 1, 12, 11, e.batch_bytes);
-        let batch = RecordBatch::try_new(
-            schema,
-            vec![
-                integers.clone(),
-                integers.clone(),
-                tokens,
-                integers.clone(),
-                components,
-                integers,
-                values,
-            ],
+        let mut capture = row(0, crate::Component::Residual, actual_n);
+        capture.token = Some("x".repeat(250_000));
+        let mut actual = Vec::new();
+        spill_ipc::write_batch(
+            &mut actual,
+            std::iter::once((&capture, 0, capture.values.as_slice())),
         )
         .unwrap();
-        let (_, encoded) = IpcDataGenerator::default()
-            .encode(
-                &batch,
-                &mut DictionaryTracker::new(false),
-                &IpcWriteOptions::default(),
-                &mut Default::default(),
-            )
-            .unwrap();
+        let frame = 8 + u32::from_le_bytes(actual[4..8].try_into().unwrap()) as usize;
+        let encoded_body = (actual.len() - frame) as u64;
         assert!(
-            encoded.arrow_data.len() as u64
-                > body_bound(worst_n as u64, 600_000, component.len() as u64).unwrap()
+            encoded_body > body_bound(worst_n as u64, 600_000, component.len() as u64).unwrap()
         );
         assert_eq!(e.arrow_body_bytes, e.batch_bytes - e.record_frame_bytes);
-        assert!(encoded.arrow_data.len() as u64 <= e.arrow_body_bytes);
-        assert!(encoded.arrow_data.capacity() as u64 <= 2 * e.arrow_body_bytes);
+        assert!(encoded_body <= e.arrow_body_bytes);
     }
     #[test]
     fn live_spill_long_label_uses_one_row_above_internal_target() {
@@ -952,9 +781,8 @@ mod tests {
         let completed = writer.finish().unwrap();
         assert!(completed.serialized_bytes > crate::LIVE_BATCH_BYTES);
         assert!(completed.serialized_bytes <= e.spill_bytes);
-        let reader =
-            StreamReader::try_new(File::open(&completed.report.path).unwrap(), None).unwrap();
-        assert_eq!(reader.map(|b| b.unwrap().num_rows()).sum::<usize>(), 1);
+        let (_, batches) = ipc_reader::read(&completed.report.path);
+        assert_eq!(batches.iter().map(|b| b.rows).sum::<usize>(), 1);
         drop(completed);
         std::fs::remove_dir(dir).unwrap();
     }

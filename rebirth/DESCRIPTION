@@ -5,7 +5,7 @@ Authors@R:
     c(person("Alessandro", "Vadala", , "vadale93@gmail.com", role = c("aut", "cre", "cph")),
       person("ggml authors", role = c("ctb", "cph"), comment = "Bundled llama.cpp and ggml (MIT)"),
       person("Authors of the bundled Rust and native dependencies", role = c("ctb", "cph"),
-             comment = "Individual authors, copyrights and licenses are listed in AUTHORS, RUST-NOTICES and THIRD-PARTY-NOTICES"))
+             comment = "Individual authors, copyrights and licenses are listed in AUTHORS, RUST-NOTICES, NANOARROW-NOTICES and THIRD-PARTY-NOTICES"))
 Description: Load and run local large language models (through a vendored,
     patched 'llama.cpp') from R and work with them as plain data frames and
     matrices in base-R idiom. Provides model loading and tokenization (llm(),

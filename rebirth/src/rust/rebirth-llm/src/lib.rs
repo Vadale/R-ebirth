@@ -45,6 +45,8 @@ mod projection_profile;
 mod schema;
 #[cfg(feature = "spill")]
 mod spill;
+#[cfg(feature = "spill")]
+mod spill_ipc;
 mod spill_lease;
 mod structured;
 mod text_stream;
