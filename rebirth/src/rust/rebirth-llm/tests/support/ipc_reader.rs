@@ -13,15 +13,21 @@ impl Bytes {
             len: data.len() as i64,
         }
     }
-    fn copy(self) -> Vec<u8> {
+    fn copy_from(self, file: &[u8], scratch: &[u8]) -> Vec<u8> {
         if self.len == 0 {
             return vec![];
         }
-        // SAFETY: the decoder validated the array and the test keeps both the
-        // source file and the decoder arena alive until this copy is complete.
-        unsafe {
-            std::slice::from_raw_parts(self.data, usize::try_from(self.len).unwrap()).to_vec()
+        let length = usize::try_from(self.len).unwrap();
+        // Apache's decoder can borrow bytes from either input. Resolve the
+        // returned address against live Rust slices before copying any bytes.
+        for source in [file, scratch] {
+            if let Some(start) = (self.data as usize).checked_sub(source.as_ptr() as usize) {
+                if let Some(bytes) = source.get(start..).and_then(|tail| tail.get(..length)) {
+                    return bytes.to_vec();
+                }
+            }
         }
+        panic!("decoded IPC range is outside the input and scratch buffers");
     }
 }
 #[repr(C)]
@@ -79,8 +85,8 @@ pub fn read(path: impl AsRef<Path>) -> (HashMap<String, String>, Vec<Batch>) {
         .chunks_exact(2)
         .map(|pair| {
             (
-                String::from_utf8(pair[0].copy()).unwrap(),
-                String::from_utf8(pair[1].copy()).unwrap(),
+                String::from_utf8(pair[0].copy_from(&file, &scratch)).unwrap(),
+                String::from_utf8(pair[1].copy_from(&file, &scratch)).unwrap(),
             )
         })
         .collect();
@@ -92,7 +98,7 @@ pub fn read(path: impl AsRef<Path>) -> (HashMap<String, String>, Vec<Batch>) {
         let m = decode(&file[..schema_len], remaining, &mut scratch);
         batches.push(Batch {
             rows: usize::try_from(m.rows).unwrap(),
-            columns: m.columns.map(Bytes::copy),
+            columns: m.columns.map(|b| b.copy_from(&file, &scratch)),
         });
         remaining = &remaining[usize::try_from(m.consumed).unwrap()..];
     }

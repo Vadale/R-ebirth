@@ -134,6 +134,10 @@ pub(crate) fn write_schema(out: &mut impl Write, meta: &Metadata) -> Result<(), 
     out.write_all(&frame[..msg.frame.length as usize])
         .map_err(io_error)
 }
+/// Includes any target-specific padding in the two C descriptors per entry.
+pub(crate) const fn metadata_descriptor_bytes(entries: usize) -> usize {
+    entries * 2 * std::mem::size_of::<Bytes>()
+}
 pub(crate) const fn record_workspace() -> usize {
     SCRATCH + RECORD_FRAME
 }

@@ -452,7 +452,8 @@ pub(crate) fn arrow_bounds(
         (maximum_schema.capacity() * size_of::<(&str, String)>()) as u64,
         // Two C slice descriptors per metadata entry, plus both stack-only
         // descriptor arrays for column offsets, lengths, and buffer views.
-        20 * (size_of::<usize>() as u64 + 8) + 16 * (5 * size_of::<usize>() as u64 + 8),
+        spill_ipc::metadata_descriptor_bytes(maximum_schema.len()) as u64,
+        16 * (5 * size_of::<usize>() as u64 + 8),
         metadata_heap,
     ])?;
     Ok(ArrowBounds {
