@@ -113,9 +113,6 @@ jobs:
         with:
           tool: cargo-deny@0.21.0
 
-      - name: Report the temporary chrono maintenance disposition
-        run: echo "::warning::RUSTSEC-2026-0543 is accepted only through arrow-array =59.3.2 until December17 UTC. Blocking resumes December18. See D-062."
-
       - name: cargo deny — advisories
         working-directory: rebirth/src/rust
         run: cargo-deny check advisories

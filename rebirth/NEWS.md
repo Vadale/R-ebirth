@@ -1,3 +1,8 @@
+# relm development version
+
+* The native writer for on-disk activation traces uses Apache nanoarrow. This
+  removes the Rust chrono dependency and preserves version 1 Arrow IPC streams.
+
 # relm 0.6.4
 
 ## Installation fixes

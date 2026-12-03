@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import tempfile
 import shutil
+import tomllib
 import unittest
 from unittest.mock import patch
 
@@ -16,7 +17,13 @@ spec.loader.exec_module(notices)
 class Notices(unittest.TestCase):
     def test_installed_text_and_all_locked_crates(self):
         data, rows = notices.render()
-        self.assertEqual(len(rows), 81)
+        lock = tomllib.loads((ROOT / 'rebirth/src/rust/Cargo.lock').read_text())
+        locked = sorted(p['name'] + '-' + p['version'] for p in lock['package'] if 'source' in p)
+        self.assertEqual(sorted(row['crate'] for row in rows), locked)
+        supplements = json.loads((notices.SUPPLEMENTS / 'sources.json').read_text())
+        self.assertTrue(set(supplements).issubset(locked))
+        self.assertEqual({entry['file'] for entry in supplements.values()},
+                         {path.name for path in notices.SUPPLEMENTS.glob('*-LICENSE')})
         self.assertEqual(data, (ROOT / 'rebirth/inst/RUST-NOTICES').read_bytes())
         self.assertTrue(all(row['notices'] for row in rows))
         for source in notices.SUPPLEMENTS.glob('*-LICENSE'):
@@ -26,9 +33,13 @@ class Notices(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             copy = Path(temp) / 'supplements'
             shutil.copytree(notices.SUPPLEMENTS, copy)
-            next(copy.glob('*-LICENSE')).write_text('incorrect replacement')
-            with patch.object(notices, 'SUPPLEMENTS', copy), self.assertRaises(AssertionError):
-                notices.render()
+            for source in sorted(copy.glob('*-LICENSE')):
+                original = source.read_bytes()
+                source.write_text('incorrect replacement')
+                with self.subTest(source=source.name), patch.object(notices, 'SUPPLEMENTS', copy):
+                    with self.assertRaises(AssertionError):
+                        notices.render()
+                source.write_bytes(original)
 
     def test_rejects_unbound_revision(self):
         with tempfile.TemporaryDirectory() as temp:

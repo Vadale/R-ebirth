@@ -54,7 +54,7 @@ def render():
             rows.append({'crate': crate, 'authors': metadata.get('authors', []),
                          'license': metadata.get('license', metadata.get('license-file')), 'notices': notices})
     header = ('Rust dependency notices for relm\n\n'
-              'The inventory covers all 81 locked source crates, including platform-only and\n'
+              f'The inventory covers all {len(rows)} locked source crates, including platform-only and\n'
               'build dependencies. Inclusion does not assert that every crate is linked on\n'
               'every platform. Identical texts are included once, keyed by SHA256.\n'
               'All text bytes below are retained verbatim. Files absent from published\n'

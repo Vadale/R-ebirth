@@ -21,13 +21,6 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "rebirth"
 LOCK = PACKAGE / "src/rust/Cargo.lock"
 MANIFEST = PACKAGE / "tools/bundled-sources.json"
-WASM_OMISSIONS = {
-    "src/rt/libwit_bindgen_cabi.a": "a18a4de12821dd777e6003625cc33896984a91a55bbf03c70abc5675842c60c1",
-    "src/rt/wit_bindgen_cabi_realloc.o": "f5bef0033f3baaada79949e9c8e506d1de1722259c24dc752d2084784317f8de",
-    "src/rt/wit_bindgen_cabi_wasip3.o": "76a7b6bf1529c2657f0e7620a443db23294647b009916df1b3b55646879ef61a",
-    "wasi-cli@0.2.0.wasm": "60b274319c9dce183269a0e3ad922b8ee4ead915f34d171de9da23a390863119",
-}
-WASM_CRATE = "wit-bindgen-0.57.1"
 COMPILED_MAGIC = (b"\x7fELF", b"!<arch>\n", b"\x00asm", b"MZ", b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf")
 
 
@@ -105,6 +98,7 @@ def prepare(vendor):
     assert {p.name for p in vendor.iterdir()} == expected, "Vendor inventory differs from Cargo.lock"
     authors = ["relm bundled source authorship and licenses", "", "Original relm: Alessandro Vadala; MIT OR Apache-2.0.",
                "llama.cpp and native dependencies: see THIRD-PARTY-NOTICES and", "src/llama-sources.tar.xz, including upstream LICENSE and retained notices.",
+               "Apache nanoarrow and flatcc: see the installed NANOARROW-NOTICES.",
                "", "Rust dependencies below are the existing Cargo.lock graph. Original license", "texts and copyright notices are installed in RUST-NOTICES.", ""]
     for package in sorted(packages, key=lambda p: (p["name"], p["version"])):
         directory = vendor / (package["name"] + "-" + package["version"])
@@ -112,19 +106,10 @@ def prepare(vendor):
         metadata = tomllib.loads((directory / "Cargo.toml").read_text())["package"]
         authors.extend([directory.name, "  Authors: " + "; ".join(metadata.get("authors", ["See the retained upstream source and license notices"])),
                         "  License: " + metadata.get("license", metadata.get("license-file", "See upstream notices")), ""])
-    # Omit four exact wasm-only compiled assets; retain every source/license.
-    # Upstream build.rs returns before accessing these files on native targets.
-    # Cargo's package checksum stays pinned; record the file-inventory delta.
-    checksum_path = WASM_CRATE + "/.cargo-checksum.json"
-    checksums = json.loads((vendor / checksum_path).read_text())
+    # No compiled objects may enter a source bundle. The native graph has
+    # no wasm-only prebuilt assets requiring a distribution exception.
     omissions = []
-    for name, expected_sha in WASM_OMISSIONS.items():
-        relative = WASM_CRATE + "/" + name
-        assert sha((vendor / relative).read_bytes()) == expected_sha, "Unreviewed wasm artifact"
-        assert checksums["files"].pop(name) == expected_sha
-        omissions.append(dict(path=relative, sha256=expected_sha, reason="Unsupported wasm-only compiled asset; native source unchanged"))
-    overrides = {checksum_path: (json.dumps(checksums, sort_keys=True, separators=(",", ":")) + "\n").encode()}
-    overrides.update(bundle_overrides(vendor))
+    overrides = bundle_overrides(vendor)
     omitted = {x["path"] for x in omissions}
     files = [p for p in vendor.rglob("*") if p.is_file() and p.relative_to(vendor).as_posix() not in omitted]
     engine = PACKAGE / "src/llama.cpp"

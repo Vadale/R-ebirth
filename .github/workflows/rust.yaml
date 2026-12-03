@@ -301,7 +301,7 @@ jobs:
         run: sh rebirth/src/llama.cpp/patches/verify_vendored_tree.sh
 
   # D-008 gate G4 (deterministic half): the dependency tree carries only permitted
-  # licenses (MIT / Apache-2.0 / Unicode-3.0, + tiny-keccak's CC0-1.0 exception), no
+  # licenses (MIT / Apache-2.0 / Unicode-3.0), no
   # banned crate, and no unexpected source. These checks read only the committed
   # Cargo.lock + Cargo.toml, so they are reproducible run-to-run and safely gate a PR
   # (a new dependency with a bad license is caught before merge). RustSec ADVISORIES

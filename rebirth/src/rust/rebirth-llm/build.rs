@@ -200,6 +200,16 @@ fn main() {
     // Separate relm-owned exception boundary, built with the existing CMake
     // dependency. No vendored engine source or new build crate is required.
     let mut bridge = cmake::Config::new(manifest_dir.join("native"));
+    println!("cargo:rerun-if-changed=native/ipc");
+    println!("cargo:rerun-if-changed=tests/support/ipc_reader.c");
+    bridge.define(
+        "RELM_SPILL",
+        if env::var_os("CARGO_FEATURE_SPILL").is_some() {
+            "ON"
+        } else {
+            "OFF"
+        },
+    );
     if portable {
         configure_r_compiler(&mut bridge);
     }

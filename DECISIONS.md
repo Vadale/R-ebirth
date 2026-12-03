@@ -2361,3 +2361,24 @@ or a guarantee that CRAN/network failures cannot recur.
   Required final PR platform checks and the declared Rust floor remain gates.
   Reuse unchanged model/engine evidence at its recorded scope. No golden update
   or unrelated dependency/API/engine change is part of this decision.
+
+### D-062 follow-up — native spill writer
+
+The default spill path writes version 1 Arrow IPC streams with Apache
+nanoarrow C 0.9.0. Trace fields use unsigned integers, UTF-8 strings and
+32-bit floats. The Rust temporal types supplied by arrow-array had no
+consumer in these traces. Removing the Rust Arrow writer removes chrono from
+the normal graph, the complete lockfile and the source bundle.
+
+The worker supplies the column data and two output buffers. A private region
+holds the encoder and flatcc allocations for one message and is discarded
+on success or error. Each worker writes the resulting bytes after the native
+call returns. The implementation uses the same file ownership, queue and
+cancellation paths as the previous writer.
+
+The independent historical Arrow Rust reader can consume the new streams.
+The ordinary engine suite exercises the Apache C decoder, and the R suite
+continues to read streams through its existing nanoarrow import. The
+run-end array regression covered a crate which has left the package. Its
+replacement checks the complete shipped lockfile for that dependency route.
+The existing vulnerability and unsound-advisory checks continue to apply.

@@ -15,8 +15,8 @@ mod numeric_backend;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use arrow_array::{Float32Array, StringArray, UInt32Array};
-use arrow_ipc::reader::StreamReader;
+#[path = "support/ipc_reader.rs"]
+mod ipc_reader;
 use rebirth_llm::{
     load, CaptureSpec, Component, LoadRequest, LoadedModel, Positions, SpillPlan, TraceOutput,
 };
@@ -291,57 +291,23 @@ fn over_budget_spills_and_the_file_equals_the_in_memory_capture() {
     assert!(std::path::Path::new(&path).exists(), "spill file exists");
 
     // Read the Arrow-IPC stream back and assert every value equals in-memory.
-    let file = std::fs::File::open(&path).expect("open spill file");
-    let reader = StreamReader::try_new(file, None).expect("arrow stream reader");
+    let (_, batches) = ipc_reader::read(&path);
     let mut seen = 0usize;
-    for batch in reader {
-        let batch = batch.expect("read batch");
-        let token_pos = col_u32(&batch, "token_pos");
-        let layer = col_u32(&batch, "layer");
-        let component = col_str(&batch, "component");
-        let neuron = col_u32(&batch, "neuron");
-        let value = col_f32(&batch, "value");
-        for i in 0..batch.num_rows() {
+    for batch in batches {
+        for i in 0..batch.rows {
             let key = (
-                layer.value(i),
-                component.value(i).to_string(),
-                token_pos.value(i),
-                neuron.value(i),
+                batch.integer(8, i),
+                batch.component(i).to_owned(),
+                batch.integer(3, i),
+                batch.integer(13, i),
             );
             let expected = truth
                 .get(&key)
                 .unwrap_or_else(|| panic!("spilled row {key:?} not in the in-memory capture"));
-            assert_eq!(value.value(i), *expected, "value mismatch at {key:?}");
+            assert_eq!(batch.value(i), *expected, "value mismatch at {key:?}");
             seen += 1;
         }
     }
     assert_eq!(seen as u64, report.n_rows, "read back every written row");
     let _ = std::fs::remove_file(&path);
-}
-
-fn col_u32<'a>(batch: &'a arrow_array::RecordBatch, name: &str) -> &'a UInt32Array {
-    batch
-        .column_by_name(name)
-        .unwrap()
-        .as_any()
-        .downcast_ref::<UInt32Array>()
-        .unwrap()
-}
-
-fn col_f32<'a>(batch: &'a arrow_array::RecordBatch, name: &str) -> &'a Float32Array {
-    batch
-        .column_by_name(name)
-        .unwrap()
-        .as_any()
-        .downcast_ref::<Float32Array>()
-        .unwrap()
-}
-
-fn col_str<'a>(batch: &'a arrow_array::RecordBatch, name: &str) -> &'a StringArray {
-    batch
-        .column_by_name(name)
-        .unwrap()
-        .as_any()
-        .downcast_ref::<StringArray>()
-        .unwrap()
 }
