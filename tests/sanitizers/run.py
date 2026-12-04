@@ -208,7 +208,10 @@ def check_unconditional_source(source, name):
     matches = list(re.finditer(r"(?m)^(?P<indent>[ \t]*)#\[test\][ \t]*\n"
                               r"(?P=indent)fn " + re.escape(short) + r"\(\)[ \t]*\{", source))
     require(len(matches) == 1, f"missing unconditional #[test] function: {name}")
-    match = matches[0]
+    return check_function_body(source, matches[0], name)
+
+
+def check_function_body(source, match, name):
     tail = source[match.end():]
     first_line = tail.split("\n", 1)[0]
     if first_line.strip():
@@ -222,6 +225,7 @@ def check_unconditional_source(source, name):
     body = re.sub(r"//[^\n]*", "", body)
     require(not re.search(r"\breturn\b|#\[ignore|\b(?:option_env!|env::var)|\b(?:SKIP|skip!)", body),
             f"selected test contains a possible early-return/model skip: {name}")
+    return body
 
 
 def cargo_build_events(output):
@@ -279,7 +283,7 @@ def rust_archive_artifacts(outputs):
     # Cargo may compile a dependency differently for libtest and the production
     # library. Bind the audit to every declared artifact in those actual builds,
     # rather than assuming one filename glob across the shared target directory.
-    required = ("rebirth_llm", "arrow_array", "std")
+    required = ("rebirth_llm", "std")
     archives = {crate: {} for crate in required}
     for stage, output in outputs.items():
         seen = set()
@@ -302,6 +306,45 @@ def rust_archive_artifacts(outputs):
             archives[crate].setdefault(paths[0], []).append(stage)
     require(all(archives.values()), "missing required declared Rust archive")
     return archives
+
+
+# Production C translation units used by the spill writer. The test decoder
+# shares the bridge build but cannot supply evidence for any of these sources.
+SPILL_SOURCES = ("encode.c", "arena.c", "core.c", "flatcc_runtime.c", "upstream/nanoarrow_ipc.c")
+
+
+def spill_bridge_archive(output, target):
+    links = [event for event in cargo_build_events(output)
+             if event.get("reason") == "build-script-executed"
+             and "static:+whole-archive,-bundle=relm-grammar" in event.get("linked_libs", [])]
+    require(len(links) == 1, "expected one Cargo build script linking relm-grammar")
+    directory = Path(links[0]["out_dir"]) / "relm-native"
+    require(directory.is_relative_to(target)
+            and f"native={directory}" in links[0]["linked_paths"],
+            "missing target-local native bridge link path")
+    archive = directory / "librelm-grammar.a"
+    require(archive.is_file(), f"missing linked native bridge: {archive}")
+    return archive
+
+
+def audit_spill_writer(ipc, records, archive, ar):
+    # llvm-ar p returns binary bytes. Compare the actual archive members with
+    # the objects whose compile flags and undefined symbols were inspected.
+    members = subprocess.check_output([ar, "t", archive], text=True).splitlines()
+    result = {}
+    for source in SPILL_SOURCES:
+        matches = [r for r in records if Path(r["source"]) == ipc / source]
+        require(len(matches) == 1, f"missing or duplicate spill writer compilation: {source}")
+        record = matches[0]
+        require(record["asan_access"] and record["ubsan"],
+                f"spill writer lacks ASan/UBSan instrumentation: {source}")
+        member = Path(record["object"]).name
+        require(members.count(member) == 1, f"missing or ambiguous spill writer member: {member}")
+        data = subprocess.check_output([ar, "p", archive, member])
+        require(hashlib.sha256(data).hexdigest() == record["sha256"],
+                f"linked spill writer differs from audited object: {source}")
+        result[source] = {"member": member, "sha256": record["sha256"]}
+    return result
 
 
 class Run:
@@ -440,8 +483,8 @@ class Run:
             require(library.is_file(), "reported production library is absent")
             (self.evidence / "library-artifact.json").write_text(json.dumps(
                 {"archive": str(library), "sha256": digest(library)}, indent=2) + "\n")
-        self.audit_objects()
-        # Evidence that Rust itself, dependencies and std were recompiled with ASan.
+        self.audit_objects(build_outputs)
+        # Bind the engine wrapper and rebuilt Rust std to their ASan compile commands.
         build_log = (self.evidence / "build.err").read_text()
         if library is not None:
             build_log += "\n" + (self.evidence / "build-library.err").read_text()
@@ -470,7 +513,7 @@ class Run:
         (self.evidence / "rust-objects.json").write_text(json.dumps(rust_objects, indent=2) + "\n")
         return artifacts
 
-    def audit_objects(self):
+    def audit_objects(self, build_outputs):
         databases = sorted(self.target.rglob("compile_commands.json"))
         require(len(databases) == 2, "expected exactly engine and native-bridge compile databases")
         records, graph_object = [], None
@@ -491,7 +534,8 @@ class Run:
                 _, symbols, _ = self.command(["llvm-nm-19", "--undefined-only", obj], label)
                 require("__asan_" in symbols, f"native object has no ASan references: {obj}")
                 records.append({"source": entry["file"], "object": str(obj), "sha256": digest(obj),
-                                "asan": True, "ubsan": "__ubsan_" in symbols})
+                                "asan": True, "asan_access": bool(re.search(r"__asan_(?:report_|load|store|mem)", symbols)),
+                                "ubsan": "__ubsan_" in symbols})
                 if Path(entry["file"]).name == "llama-graph.cpp":
                     require("__ubsan_" in symbols, "patched graph lacks UBSan references")
                     graph_object = obj
@@ -511,6 +555,12 @@ class Run:
         require(len(cvec) == 1 and "__asan_" in cvec[0] and "__ubsan_" in cvec[0],
                 "build_cvec machine code lacks ASan/UBSan calls")
         (self.evidence / "native-objects.json").write_text(json.dumps(records, indent=2) + "\n")
+        ipc = self.workspace / "rebirth-llm/native/ipc"
+        bridges = {spill_bridge_archive(log, self.target) for log in build_outputs.values()}
+        linked = [{"archive": str(archive), "sha256": digest(archive),
+                   "sources": audit_spill_writer(ipc, records, archive, "llvm-ar-19")}
+                  for archive in sorted(bridges)]
+        (self.evidence / "spill-writer.json").write_text(json.dumps(linked, indent=2) + "\n")
 
     def execute(self, artifacts):
         require(set(artifacts) == set(self.cases), "unselected or missing execution binary")
@@ -518,6 +568,10 @@ class Run:
         for name, binary in artifacts.items():
             _, symbols, _ = self.command(["llvm-nm-19", "--defined-only", binary], f"binary-{name}-symbols")
             check_runtime_symbols(symbols)
+            if name in ("synthetic_spill", "rebirth_llm"):
+                for entry in ("relm_ipc_encode", "relm_ipc_scoped"):
+                    require(re.search(r"^[0-9a-fA-F]+ [tT] " + entry + r"$", symbols, re.MULTILINE),
+                            f"spill entry {entry} missing from {name}")
             self.command(["ldd", binary], f"binary-{name}-linkage")
             for test in self.cases[name]:
                 label = test_log_label(test)

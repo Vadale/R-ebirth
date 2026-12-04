@@ -62,6 +62,11 @@ jobs:
         working-directory: .
         run: python3 tests/llm-golden/vision/tools/test_reference_manifest.py
 
+      - name: Sanitizer evidence collector controls
+        if: steps.scope.outputs.full_checks != 'false'
+        working-directory: .
+        run: python3 -m unittest discover -s tests/sanitizers -p 'test_*.py'
+
       - name: Graph sizing regression from current source (ASan/UBSan)
         if: steps.scope.outputs.full_checks != 'false'
         working-directory: .

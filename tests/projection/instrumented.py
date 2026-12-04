@@ -241,7 +241,7 @@ class ProjectionRun(BASE.Run):
         self.save("library-artifact.json", {"archive": str(library), "sha256": digest(library),
                                            "profile_test": False, "features": FEATURES})
         if self.mode == "sanitizers":
-            self.audit_objects()  # Unchanged both-database/all-native-object checks.
+            self.audit_objects({"build": output})
             self.audit_projection()
             self.audit_rust(output, library)
         else:

@@ -27,7 +27,7 @@ def encoded(rows):
 class Controls(unittest.TestCase):
     def test_actual_source_is_unconditional(self):
         source = (Path(__file__).resolve().parents[2] / R.ZERO_SOURCE).read_text()
-        R.BASE.check_unconditional_source(source, R.ZERO_ID)
+        R.check_zero_source(source)
         entry = "fn " + R.ZERO_ID.split("::")[-1] + "() {"
         mutations = [
             source.replace('"source":review_source_stamp()',
@@ -40,7 +40,7 @@ class Controls(unittest.TestCase):
         ]
         for i, text in enumerate(mutations):
             with self.subTest(i=i), self.assertRaises(RuntimeError):
-                R.BASE.check_unconditional_source(text, R.ZERO_ID)
+                R.check_zero_source(text)
 
     def test_bound_positive(self):
         self.assertEqual(R.collect_zero(encoded(events()), '', SOURCE)['compared_values'],224)

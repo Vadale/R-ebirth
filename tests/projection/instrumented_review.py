@@ -20,6 +20,18 @@ ZERO_SOURCE = "rebirth/src/rust/rebirth-llm/src/projection_review_tests.rs"
 MARKER = "F6E_PROJECTION_REVIEW_TEST "
 
 
+def check_zero_source(source):
+    entry = BASE.check_unconditional_source(source, ZERO_ID)
+    # Older frozen sources emitted the checked marker directly in the CPU test.
+    if MARKER.strip() in entry:
+        return
+    require(entry.strip() == "zero_live_capture(crate::BackendKind::Cpu);",
+            "CPU review test must execute its complete shared helper")
+    helpers = list(re.finditer(r"(?m)^(?P<indent>[ \t]*)fn zero_live_capture\(backend: crate::BackendKind\) \{", source))
+    require(len(helpers) == 1, "missing or duplicate zero-live review helper")
+    BASE.check_function_body(source, helpers[0], "zero_live_capture")
+
+
 def selected(mode):
     require(mode in ("sanitizers", "valgrind"), "unknown mode")
     return ([P.CASES["rebirth_llm"]["id"]] if mode == "valgrind" else []) + [ZERO_ID]
@@ -69,7 +81,7 @@ class ReviewRun(P.ProjectionRun):
         require(self.manifest.get("selection") == self.selection, "wrong review manifest")
         require(self.manifest.get("selected_tests") == {
             "sanitizers": selected("sanitizers"), "valgrind": selected("valgrind")}, "wrong selected tests")
-        BASE.check_unconditional_source((self.root / ZERO_SOURCE).read_text(), ZERO_ID)
+        check_zero_source((self.root / ZERO_SOURCE).read_text())
         super().preflight()
 
     def execute(self, artifacts):
