@@ -74,7 +74,7 @@ automatic retries. Leak detection stays enabled.
 After compilation the harness checks both compilation databases and every
 resulting C/C++ object for ASan references, verifies UBSan references, and retains
 `build_cvec` disassembly containing both sanitizer calls. Cargo's verbose log must
-show ASan commands for the engine wrapper, Arrow and rebuilt Rust std; their
+show ASan commands for the engine wrapper and rebuilt Rust std; their
 compiled archives must also contain ASan references. Cargo's verbose build-script
 lines are retained as text beside its JSON stream; only compiler-artifact events
 count, and the parser requires one successful build-finished event and every
@@ -206,12 +206,15 @@ no unrelated product execution and never substitutes an executable for an
 archive. Both compile logs and the bound library digest are retained. The
 initial missing-archive failure is recorded in the F6 implementation report.
 
-Cargo may declare distinct Arrow archives for the libtest and production-library
-builds. The archive audit binds to every required non-test Cargo artifact from
-both successful stages, rather than choosing a filename glob. Missing or duplicate
-records within a stage fail; all distinct declared variants must exist inside
-the instrumented target and contain ASan references. Receipts bind each archive
-to its Cargo stages, SHA256 and exact symbol-output file. Captured full/live
-Cargo regressions live in `fixtures/cargo-archives` with original run and raw-log
-hashes. The same three crates remain mandatory; the number of distinct audited
-archives reflects their declared build variants.
+The Rust audit checks every distinct production archive Cargo declares for
+`rebirth_llm` and the rebuilt `std` across the selected stages. The retained
+full/live Cargo fixtures include the historical Arrow dependency. Synthetic
+controls also cover distinct variants of a current crate.
+
+The Arrow IPC writer is now C. The native audit checks the compiler flags,
+ASan memory-access references and UBSan references for all five production IPC
+translation units, including the arena and flatcc runtime. The collector reads
+the native bridge archive from Cargo's link declaration and verifies each
+member against its audited object's SHA256. The spill integration and unit-test
+executables must also define the writer and arena entry points. The resulting
+archive and member identities are retained in `spill-writer.json`.

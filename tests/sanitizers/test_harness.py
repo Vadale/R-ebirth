@@ -1,7 +1,9 @@
 """Fast fail-closed controls; runs locally and before the nightly native build."""
 from contextlib import redirect_stdout
 from io import StringIO
+import hashlib
 import json
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -11,7 +13,7 @@ from run import (CASES, CAPTURED_WORK_MARKERS, LEGACY_CASES, LIVE_CASES, STEERIN
                  build_artifacts, build_command, check_fault, check_runtime_symbols,
                  check_test_events, check_unconditional_source, selected_cases,
                  test_command, test_log_label, test_source, library_artifact,
-                 library_build_command, rust_archive_artifacts)
+                 library_build_command, rust_archive_artifacts, audit_spill_writer, spill_bridge_archive, SPILL_SOURCES)
 
 
 def events(name="actual_test", outcome="ok", passed=1, ignored=0):
@@ -99,7 +101,8 @@ class HarnessControls(unittest.TestCase):
                         rows[0]["filenames"] = [str(library)]
                     return 0, "\n".join(map(json.dumps, rows)), ""
 
-                def audit():
+                def audit(build_outputs):
+                    self.assertEqual(list(build_outputs), [label for label, _ in calls])
                     raise ReachedAudit()
 
                 run.command, run.audit_objects = command, audit
@@ -169,24 +172,60 @@ class HarnessControls(unittest.TestCase):
                 library_artifact(bad)
 
     @staticmethod
-    def archive_events(arrow="aa", include_library=True):
-        crates = ["std", "arrow_array"] + (["rebirth_llm"] if include_library else [])
+    def archive_events(std="aa", include_library=True):
+        crates = ["std"] + (["rebirth_llm"] if include_library else [])
         rows = [{"reason": "compiler-artifact", "target": {"name": crate, "kind": ["rlib"] if crate == "std" else ["lib"]},
                  "profile": {"test": False}, "executable": None,
-                 "filenames": [f"/tmp/lib{crate}-{arrow if crate == 'arrow_array' else 'bb'}.rlib"]}
+                 "filenames": [f"/tmp/lib{crate}-{std if crate == 'std' else 'bb'}.rlib"]}
                 for crate in crates]
         return rows + [{"reason": "build-finished", "success": True}]
 
     def test_both_actual_build_variants_are_audited_without_arbitrary_selection(self):
         outputs = {"build": self.archive_events(include_library=False),
-                   "build-library": self.archive_events(arrow="cc")}
+                   "build-library": self.archive_events(std="cc")}
         archives = rust_archive_artifacts({s: "\n".join(map(json.dumps, rows))
                                           for s, rows in outputs.items()})
-        self.assertEqual(set(archives), {"std", "arrow_array", "rebirth_llm"})
-        self.assertEqual(archives["arrow_array"], {Path("/tmp/libarrow_array-aa.rlib"): ["build"],
-                                                  Path("/tmp/libarrow_array-cc.rlib"): ["build-library"]})
-        self.assertEqual(archives["std"], {Path("/tmp/libstd-bb.rlib"): ["build", "build-library"]})
-        self.assertEqual(sum(map(len, archives.values())), 4)
+        self.assertEqual(set(archives), {"std", "rebirth_llm"})
+        self.assertEqual(archives["std"], {Path("/tmp/libstd-aa.rlib"): ["build"],
+                                          Path("/tmp/libstd-cc.rlib"): ["build-library"]})
+        self.assertEqual(sum(map(len, archives.values())), 3)
+
+    def test_spill_bridge_uses_the_cargo_link_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory)
+            archive = target / "out/relm-native/librelm-grammar.a"
+            archive.parent.mkdir(parents=True)
+            archive.touch()
+            event = {"reason": "build-script-executed", "out_dir": str(target / "out"),
+                     "linked_libs": ["static:+whole-archive,-bundle=relm-grammar"],
+                     "linked_paths": [f"native={archive.parent}"]}
+            def output():
+                return json.dumps(event) + "\n" + json.dumps({"reason": "build-finished", "success": True})
+            self.assertEqual(spill_bridge_archive(output(), target), archive)
+            event["linked_paths"] = []
+            with self.assertRaisesRegex(RuntimeError, "link path"):
+                spill_bridge_archive(output(), target)
+
+    def test_linked_spill_objects_match_instrumented_sources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            ipc = Path(directory)
+            archive = ipc / "bridge.a"
+            records = []
+            for source in SPILL_SOURCES:
+                obj = ipc / (Path(source).name + ".o")
+                obj.write_bytes(source.encode())
+                records.append({"source": str(ipc / source), "object": str(obj),
+                                "sha256": hashlib.sha256(obj.read_bytes()).hexdigest(),
+                                "asan_access": True, "ubsan": True})
+            subprocess.run(["ar", "rcs", archive, *(r["object"] for r in records)], check=True)
+            self.assertEqual(set(audit_spill_writer(ipc, records, archive, "ar")), set(SPILL_SOURCES))
+            for change in ({"asan_access": False}, {"ubsan": False}, {"sha256": "0" * 64},
+                           {"source": str(ipc / "unrelated/encode.c")}):
+                with self.subTest(change=change), self.assertRaises(RuntimeError):
+                    audit_spill_writer(ipc, [dict(records[0], **change), *records[1:]], archive, "ar")
+            subprocess.run(["ar", "d", archive, "encode.c.o"], check=True)
+            with self.assertRaisesRegex(RuntimeError, "missing or ambiguous"):
+                audit_spill_writer(ipc, records, archive, "ar")
 
     def test_duplicate_or_missing_archive_within_a_build_is_rejected(self):
         rows = self.archive_events()
@@ -208,12 +247,12 @@ class HarnessControls(unittest.TestCase):
     def test_retained_real_cargo_shapes_cover_full_and_live_builds(self):
         fixture = Path(__file__).parent / "fixtures/cargo-archives"
         full = rust_archive_artifacts({"build": (fixture / "full-build.jsonl").read_text()})
-        self.assertEqual(sum(map(len, full.values())), 3)
+        self.assertEqual(sum(map(len, full.values())), 2)
         live_test = (fixture / "live-test-build.jsonl").read_text()
         live_library = (fixture / "live-library-build.jsonl").read_text()
         live = rust_archive_artifacts({"build": live_test, "build-library": live_library})
-        self.assertEqual(sum(map(len, live.values())), 4)
-        self.assertEqual(len(live["arrow_array"]), 2)
+        self.assertEqual(sum(map(len, live.values())), 2)
+        self.assertEqual(next(iter(live["std"].values())), ["build", "build-library"])
         self.assertEqual(library_artifact(live_library), next(iter(live["rebirth_llm"])))
         with self.assertRaisesRegex(RuntimeError, "missing required declared Rust archive"):
             rust_archive_artifacts({"build": live_test})
@@ -378,6 +417,7 @@ class HarnessControls(unittest.TestCase):
             def fake_command(argv, label, **kwargs):
                 if label.endswith("-symbols"):
                     output = "000000 T __asan_init\n000000 T __ubsan_handle_add_overflow_abort\n"
+                    output += "000000 t relm_ipc_encode\n000000 t relm_ipc_scoped\n"
                 elif label.endswith("-linkage"):
                     output = ""
                 else:
