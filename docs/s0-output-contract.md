@@ -100,14 +100,12 @@ Approved direct Rust dependencies in `rebirth-llm`:
 
 ```toml
 serde = { version = "=1.0.228", default-features = false, features = ["std"] }
-serde_json = { version = "=1.0.145", default-features = false, features = ["std"] }
+serde_json = { version = "=1.0.157", default-features = false, features = ["std"] }
 ```
 
-These inspected release manifests declare compatible licenses and compiler
-requirements; this is not an executed MSRV or supply-chain check. The expected
-transitives include `serde_core`, `itoa`, `memchr` and `ryu`; S1 must resolve, pin
-and audit the complete graph under Rust 1.85 before accepting it. Existing CRAN
-vendoring remains in its planned phase. No R dependency is added by S1.
+The Rust 1.85 build uses the versions in `Cargo.lock`. The source package
+bundles the same libraries for offline installation. The serde_json security
+update replaces its transitive float formatter `ryu` with `zmij`.
 
 Use Serde's visitor interface to reject duplicate keys and enforce limits.
 Plain `serde_json::Value` parsing loses duplicate-key evidence. The compiler and
@@ -240,6 +238,6 @@ Routine implementation choices within that approved contract remain the owner's.
 Design sources: [JSON Schema objects](https://json-schema.org/understanding-json-schema/reference/object),
 [llama.cpp grammars](https://github.com/ggml-org/llama.cpp/blob/master/grammars/README.md),
 [Serde 1.0.228 manifest](https://docs.rs/crate/serde/1.0.228/source/Cargo.toml),
-[serde_json 1.0.145 manifest](https://docs.rs/crate/serde_json/1.0.145/source/Cargo.toml).
+[serde_json 1.0.157 manifest](https://docs.rs/crate/serde_json/1.0.157/source/Cargo.toml).
 Local b9726 and relm's custom continuation loop were inspected by the architect;
 upstream documentation alone was not treated as an implemented relm capability.

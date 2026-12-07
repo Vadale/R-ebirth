@@ -2382,3 +2382,11 @@ continues to read streams through its existing nanoarrow import. The
 run-end array regression covered a crate which has left the package. Its
 replacement checks the complete shipped lockfile for that dependency route.
 The existing vulnerability and unsound-advisory checks continue to apply.
+
+### D-030 maintenance amendment — JSON dependency security update
+
+Use serde_json 1.0.157 with the existing std-only configuration to address
+RUSTSEC-2026-0649 and RUSTSEC-2026-0650. The updated crate uses zmij instead
+of ryu for floating-point formatting. Keep the existing schema and output
+contracts, Rust 1.85 floor and source-only offline R installation. Verify the
+locked dependencies, their licenses and the schema regressions on this version.

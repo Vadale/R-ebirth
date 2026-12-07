@@ -3,6 +3,9 @@
 * The native writer for on-disk activation traces uses Apache nanoarrow. This
   removes the Rust chrono dependency and preserves version 1 Arrow IPC streams.
 
+* Update the bundled JSON library to serde_json 1.0.157 for RUSTSEC-2026-0649
+  and RUSTSEC-2026-0650.
+
 # relm 0.6.4
 
 ## Installation fixes
