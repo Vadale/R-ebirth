@@ -26,7 +26,7 @@ spill = []
 
 # Bounded structured output (founder-approved D-030).
 serde = { version = "=1.0.228", default-features = false, features = ["std"] }
-serde_json = { version = "=1.0.145", default-features = false, features = ["std"] }
+serde_json = { version = "=1.0.157", default-features = false, features = ["std"] }
 
 # The `cmake` crate drives the vendored llama.cpp static build (DECISIONS.md
 # D-006 — the only new dependency WP1 introduces). It shells out to the system
