@@ -53,6 +53,7 @@ optional CPU threads, chat support and the bounded dense/MoE comparison.
 
 ## Maintain and assess
 
+- [Package dependency inventory](dependency-inventory.md) covers R imports and suggests, the Rust build graph and the offline source archive.
 - [Phase 7 plan](phase7-consolidation-plan.md),
   [maintenance and CI inventory](phase7-maintenance.md), and
   [maintainer execution report](phase7-implementation.md).

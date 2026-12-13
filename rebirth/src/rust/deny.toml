@@ -32,9 +32,7 @@ allow = [
 confidence-threshold = 0.9
 
 [bans]
-# Duplicate versions are INFORMATIONAL, not a failure: a large transitive tree
-# (arrow, extendr, windows-sys, getrandom 0.2/0.3) legitimately carries a few. WARN
-# keeps them visible without flaking the per-PR gate as the tree evolves.
+# Warn when dependency paths resolve different versions of the same crate.
 multiple-versions = "warn"
 wildcards = "warn"
 # The internal `rebirth-llm = { path = ... }` dependency has no version requirement
@@ -42,15 +40,13 @@ wildcards = "warn"
 allow-wildcard-paths = true
 
 [advisories]
-# Include indirect dependencies such as arrow-data; workspace-only misses them.
+# Check unsound advisories for both direct and transitive dependencies.
 unsound = "all"
 # Vulnerabilities and transitive unsound advisories fail the nightly run.
 # The reviewed maintenance-notice dispositions below retain their individual scope.
 ignore = [
-    # paste 1.0.15 — unmaintained (upstream archived, RUSTSEC-2024-0436). A transitive
-    # proc-macro dependency of extendr-api (the R bridge); there is no safe drop-in in
-    # the tree today. A maintenance NOTICE, not a vulnerability. Revisit on an extendr
-    # bump (a maintained replacement, e.g. `pastey`, would clear this). (2026-07-07)
+    # extendr-api uses the unmaintained paste 1.0.15 proc-macro.
+    # Revisit this notice when updating the R bridge (decision of 2026-07-07).
     "RUSTSEC-2024-0436",
 
 ]
