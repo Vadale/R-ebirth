@@ -246,11 +246,11 @@ pub struct SpillPlan {
     pub budget_bytes: u64,
     /// Absolute path of the `.arrow` file to write if spilling.
     pub spill_path: String,
-    /// The model identifier (its path) for the integrity footer.
+    /// Model path recorded in the spill stream's schema metadata.
     pub model: String,
-    /// The per-trace identity string for the integrity footer.
+    /// Per-trace identifier used to detect a stale stream on read.
     pub trace_id: String,
-    /// A canonical capture-spec string for the integrity footer.
+    /// Canonical capture-spec key checked against the trace object on read.
     pub spec_key: String,
 }
 

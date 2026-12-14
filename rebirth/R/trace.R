@@ -151,8 +151,8 @@ llm_trace <- function(m, prompts, layers = NULL, positions = "last",
   # the empty-vector "all" sentinel; positions is a mode + explicit values. The
   # spill strings are authored here, since R owns the session spill directory: a
   # fresh per-session file path plus the model path, a per-trace id, and a canonical
-  # capture-spec key for the file's integrity footer (the staleness fail-safe on
-  # reopen). They are inert unless the engine decides to spill.
+  # capture-spec key. The writer records the identifiers in the stream schema
+  # metadata only if the engine spills.
   layers_arg <- if (is.null(layers)) integer(0) else as.integer(layers)
   positions_mode <- if (is.character(positions)) positions else "explicit"
   positions_values <- if (is.character(positions)) integer(0) else as.integer(positions)
@@ -224,7 +224,7 @@ new_inmemory_trace <- function(payload, m, prompts) {
 # seven columns, carrying the spill file path plus the capture's dimensions in
 # attributes so print()/summary() report the trace without loading it. as.matrix()
 # reads the requested slice lazily from `spill_files`. `spec_key` is stored for the
-# staleness check performed against the file's footer on read.
+# staleness check against the stream's schema metadata on read.
 new_spilled_trace <- function(payload, m, prompts, spec_key) {
   empty <- data.frame(
     prompt_id = integer(0),
@@ -266,10 +266,9 @@ prompts_digest <- function(prompts) {
   unname(tools::md5sum(tf))
 }
 
-# A canonical capture-spec string identifying this trace, written into the spill
-# file's integrity footer and stored on the object. On reopen, a file whose footer
-# spec differs from the object's (a stale or replaced file) is rejected. Built to
-# be reproducible from the object's own inputs so the two always agree. Includes a
+# The trace object and the spill stream's schema metadata store the same
+# capture-spec key. On reopen, the reader rejects a stream with a different key.
+# The key is reproducible from the capture inputs. It includes a
 # digest of the prompts and the model file's size (M-2): two traces that share
 # filters but differ in prompts -- or run against a different model file swapped in
 # at the same path -- get different keys, so one cannot be misread as the other.

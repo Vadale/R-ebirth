@@ -49,7 +49,7 @@ next_spill_path <- function(spill_dir = NULL) {
   }
 }
 
-# A per-trace nonce for a spill file's integrity footer, unique across sessions,
+# A per-trace nonce for the spill stream's schema metadata, unique across sessions,
 # processes, and calls. The old id was basename(spill_path) (trace-<n>.arrow), whose
 # per-session counter restarts at 1 each session: two sessions writing to the same
 # user-supplied spill_dir produced the same id, so a later trace's file could be

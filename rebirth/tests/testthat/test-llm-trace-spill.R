@@ -26,7 +26,7 @@ selftest_trace_tokens <- function(m, tokens, spill, budget, spill_dir = NULL) {
   components <- c("residual", "attn_out", "mlp_out")
   # Mirror llm_trace()'s spec key + nonce trace id (M-2). The raw-token path has no
   # text prompts, so a fixed placeholder stands in for the prompts digest; it is
-  # used consistently for both the footer and the object, so the two still agree.
+  # used for both the stream schema metadata and the trace object.
   spec_key <- trace_spec_key(m, "tokens", NULL, "all", components)
   spill_path <- if (isTRUE(spill)) next_spill_path(spill_dir) else ""
   trace_id <- if (nzchar(spill_path)) next_trace_id() else ""
@@ -185,10 +185,10 @@ test_that("print() and summary() on a spilled trace never read the file", {
   )
 })
 
-test_that("a spill file whose footer disagrees with the object is rejected", {
+test_that("a spill file with a different capture-spec key is rejected", {
   require_relm_selftest("rebirth_selftest_trace_tokens_spill")
   # ACCEPTANCE (ARCHITECTURE section 6): the staleness fail-safe. A reopened file
-  # whose capture-spec footer differs from the object's attributes (a file
+  # whose capture-spec key differs from the object's attributes (a file
   # overwritten by a later trace, or from another session) must raise
   # relm_error_trace, never silently return the wrong data.
   m <- llm(synthetic_model_path())
@@ -203,7 +203,7 @@ test_that("a spill file whose footer disagrees with the object is rejected", {
   # A valid read first (the file and object agree).
   expect_silent(as.matrix(sp, layer = 1, component = "residual"))
 
-  # Now make the object expect a different capture spec than the file's footer.
+  # Make the object expect a different capture spec than the one in the stream.
   stale <- sp
   attr(stale, "spill_spec") <- "model=OTHER|layers=all|positions=all|components=residual"
   expect_error(
@@ -225,8 +225,7 @@ test_that("the spec key varies with prompts and the trace id is a nonce (M-2)", 
   k1 <- trace_spec_key(m, c("alpha", "beta"), NULL, "all", "residual")
   k2 <- trace_spec_key(m, c("alpha", "GAMMA"), NULL, "all", "residual")
   expect_false(identical(k1, k2))
-  # The digest is deterministic, so an object's stored spec always matches the footer
-  # written from the same inputs at trace time.
+  # Identical inputs reproduce the same capture-spec key.
   expect_identical(k1, trace_spec_key(m, c("alpha", "beta"), NULL, "all", "residual"))
   # The key now carries the model size and a prompts digest.
   expect_match(k1, "size=[0-9]")
@@ -265,8 +264,7 @@ test_that("a spill file with a truncated/corrupt body fails as a classed conditi
   bytes <- readBin(path, "raw", n = size)
   writeBin(head(bytes, ceiling(length(bytes) * 0.4)), path)
 
-  # The schema/footer still verifies (so we are exercising the body-read branch,
-  # not the header/staleness branch)...
+  # The intact schema and its metadata still pass the integrity check.
   expect_silent(verify_spill_integrity(sp, path))
   # ...but pulling the truncated batches now surfaces a classed trace error.
   expect_error(
