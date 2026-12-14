@@ -49,10 +49,8 @@
 //! 1-based shift the in-memory boundary applies. The round-trip test asserts the
 //! spilled slice equals the in-memory slice, so the two conversion sites cannot
 //! silently diverge. Record batches are chunked by `(prompt, layer)` so a reader
-//! can skip to a slice. The schema metadata carries the integrity strings
-//! (format version, trace id, model, capture-spec key) the R side authored, for
-//! the staleness fail-safe (a reopened file whose spec != the object's
-//! attributes → `relm_error_trace`).
+//! can skip to a slice. The stream schema records the writer's format version
+//! alongside the trace ID, model path and capture-spec key supplied by R.
 
 use crate::spill_ipc;
 use std::fs::{File, OpenOptions};
@@ -67,8 +65,7 @@ use crate::trace::CaptureRow;
 /// enough that the writer thread is rarely starved between the callback's bursts.
 const CHANNEL_BOUND: usize = 256;
 
-/// Schema-metadata keys for the integrity footer. The R side authors the values
-/// (opaque strings) and compares them on read; the writer treats them as opaque.
+/// Keys stored in the Arrow IPC stream's schema metadata.
 pub const META_FORMAT: &str = "relm.spill_format";
 pub const META_TRACE_ID: &str = "relm.trace_id";
 pub const META_MODEL: &str = "relm.model";
@@ -76,7 +73,7 @@ pub const META_SPEC: &str = "relm.spec";
 /// Bumped if the on-disk layout changes so an old reader refuses a new file.
 pub const FORMAT_VERSION: &str = "1";
 
-/// The integrity/routing data the writer needs, all supplied by the R boundary.
+/// R-supplied path and trace identity, plus the row width used by the writer.
 pub struct SpillMeta {
     /// Absolute path of the `.arrow` file to write.
     pub path: String,

@@ -37,7 +37,7 @@ read_spill_slice <- function(x, layer, component) {
   # readable header/schema does NOT guarantee readable batch bodies: a truncated or
   # corrupt file raises a raw nanoarrow error while pulling batches, so catch any
   # read failure and re-raise it as a classed relm_error_trace carrying the same
-  # re-run guidance as the missing-file / stale-footer branches (never a bare
+  # re-run guidance as the missing-file and stale-metadata checks (never a bare
   # nanoarrow error to the user). The condition is captured and re-raised at this
   # frame so its recorded `call` matches the other branches.
   parts <- tryCatch(
@@ -89,14 +89,10 @@ read_spill_slice <- function(x, layer, component) {
   )
 }
 
-# The staleness fail-safe (ARCHITECTURE section 6): before reading a spilled file,
-# confirm its integrity footer (schema metadata) AND its on-disk schema match the
-# trace object. A file from a different relm version (format), one overwritten by
-# a later trace or belonging to another session (trace id / spec), or one whose
-# column names or types have been altered (schema), is rejected rather than silently
-# misread. The schema check matters because matching metadata strings alone do not
-# guarantee the columns still decode: an altered column type would coerce to
-# NA/garbage on read.
+# Before reading any record batches, check the spill format version and compare
+# the schema metadata with the trace object's identifiers (ARCHITECTURE section 6).
+# Matching identifiers alone cannot detect an altered column type, so also check
+# the column names and types before converting the values to R.
 verify_spill_integrity <- function(x, path) {
   schema <- tryCatch(
     nanoarrow::read_nanoarrow(path, lazy = TRUE)$get_schema(),
