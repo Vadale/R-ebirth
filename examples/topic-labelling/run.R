@@ -1,28 +1,34 @@
 # Run from this example directory. Inference is local and sequential.
 library(relm)
+source("study.R")
 if (!requireNamespace("jsonlite", quietly = TRUE)) stop("Install jsonlite to read labels.")
 args <- commandArgs(TRUE)
 if (length(args) != 4L) stop("Usage: Rscript run.R CASES.csv CURRENT.gguf CHALLENGER.gguf NEW_RUN_DIR")
-cases <- read.csv(args[1], colClasses = "character", na.strings = character())
+if (!file.exists(args[1])) stop("Supply a local CSV file.")
+input_hash <- unname(file_hashes(args[1]))
+cases <- read.csv(args[1], colClasses = "character", na.strings = character(),
+                  check.names = FALSE, row.names = NULL, fill = FALSE)
 fields <- c("case_id", "group_id", "split", "doc_a", "text_a", "doc_b", "text_b")
-stopifnot(identical(names(cases), fields), nrow(cases) >= 1L, nrow(cases) <= 64L,
+stopifnot(identical(input_hash, unname(file_hashes(args[1]))),
+          identical(names(cases), fields), nrow(cases) >= 1L, nrow(cases) <= 64L, !anyNA(cases),
+          all(trimws(cases$group_id) == cases$group_id),
           all(nzchar(trimws(as.matrix(cases)))), !anyDuplicated(cases$case_id),
           all(cases$split %in% c("development", "validation", "heldout")),
           all(nchar(c(cases$text_a, cases$text_b), type = "bytes") <= 1024L),
-          all(grepl("^[A-Za-z0-9_-]{1,24}$", c(cases$case_id, cases$doc_a, cases$doc_b))),
+          all(grepl("^[A-Za-z0-9_-]{1,24}$", c(cases$case_id, cases$doc_a, cases$doc_b), useBytes = TRUE)),
           all(cases$doc_a != cases$doc_b))
-one_split <- function(groups) all(vapply(split(cases$split, groups), function(x) length(unique(x)) == 1L, TRUE))
-stopifnot(one_split(cases$group_id))
+if (anyDuplicated(unique(cases[c("group_id", "split")])$group_id))
+  stop("Assign every case in a group to the same split.")
 docs <- rbind(data.frame(id = cases$doc_a, text = cases$text_a, group = cases$group_id),
               data.frame(id = cases$doc_b, text = cases$text_b, group = cases$group_id))
-stopifnot(!anyDuplicated(unique(docs)$id),
-          !anyDuplicated(unique(docs[c("text", "group")])$text))
+if (anyDuplicated(unique(docs)$id)) stop("A document ID must identify one text and one group.")
+if (anyDuplicated(unique(docs[c("text", "group")])$text)) stop("Repeated text must stay in one group.")
 
 model_files <- normalizePath(args[2:3], mustWork = TRUE)
 aliases <- c(current = "qwen2.5-0.5b-instruct-q8_0", challenger = "qwen2.5-1.5b-instruct-q4_k_m")
 registry <- read.csv(system.file("models.csv", package = "relm"))
 pins <- registry[match(aliases, registry$alias), ]
-stopifnot(identical(unname(tools::sha256sum(model_files)), pins$sha256),
+stopifnot(identical(unname(file_hashes(model_files)), pins$sha256),
           all(file.size(model_files) == pins$size_bytes))
 out <- args[4]
 if (!dir.create(out, showWarnings = FALSE)) stop("Use a new run directory with an existing parent.")
@@ -44,11 +50,14 @@ prompt <- function(x) {
 prompts <- vapply(seq_len(nrow(cases)), function(i) prompt(cases[i, ]), "")
 names(prompts) <- cases$case_id
 write.csv(cases, file.path(out, "cases.csv"), row.names = FALSE)
+# Draw the key once, independently of the inference seed. Keep it with the analyst.
+challenger_left <- sample(c(FALSE, TRUE), nrow(cases), replace = TRUE)
 build <- list(relm = as.character(packageVersion("relm")), R = R.version.string,
-              native_sha256 = unname(tools::sha256sum(getLoadedDLLs()[["relm"]][["path"]])),
-              input_sha256 = unname(tools::sha256sum(args[1])),
-              cases_sha256 = unname(tools::sha256sum(file.path(out, "cases.csv"))),
-              source_sha256 = tools::sha256sum(c("run.R", "review.R", "label.schema.json")),
+              jsonlite = as.character(packageVersion("jsonlite")), platform = R.version$platform,
+              started = Sys.time(), challenger_left = challenger_left,
+              native_sha256 = unname(file_hashes(getLoadedDLLs()[["relm"]][["path"]])),
+              input_sha256 = input_hash, cases_sha256 = unname(file_hashes(file.path(out, "cases.csv"))),
+              source_sha256 = file_hashes(c("run.R", "study.R", "review.R", "label.schema.json")),
               models = pins[c("alias", "sha256", "size_bytes")], generation = generation,
               prompts = prompts, schemas = setNames(schemas, cases$case_id), context_length = 512L, backend = "cpu",
               template = "Embedded GGUF with relm's Qwen chat formatter",
@@ -66,12 +75,24 @@ attempt <- function(handle, i) {
                 message = conditionMessage(result), reason = result$reason, partial_bytes = result$partial_bytes,
                 generated_tokens = result$generated_tokens, seed = result$seed))
   }
-  value <- jsonlite::fromJSON(result[[1]], simplifyVector = FALSE)
+  # R strings cannot represent embedded NUL. Keep the validated JSON even if
+  # its decoded value cannot be represented, so a failed read stays in scope.
+  raw_text <- result[[1]]
+  escapes <- regmatches(raw_text, gregexpr("\\\\(?:u0000|.)", raw_text, perl = TRUE))[[1L]]
+  value <- tryCatch({
+    if ("\\u0000" %in% escapes) stop("Escaped NUL in label.")
+    jsonlite::fromJSON(raw_text, simplifyVector = FALSE)
+  }, error = identity)
+  if (inherits(value, "error")) {
+    return(list(status = "error", seconds = seconds, class = class(value)[1],
+                message = conditionMessage(value), reason = "decode", text = raw_text,
+                seed = attr(result, "seed")))
+  }
   abstained <- identical(value$label, "") && identical(value$evidence_ref, "")
   cited <- nzchar(trimws(value$label)) &&
     value$evidence_ref %in% c(cases$doc_a[i], cases$doc_b[i])
   status <- if (abstained) "review" else if (cited) "cited" else "invalid_evidence"
-  list(status = status, seconds = seconds, text = result[[1]], seed = attr(result, "seed"), label = value)
+  list(status = status, seconds = seconds, text = raw_text, seed = attr(result, "seed"), label = value)
 }
 
 run_model <- function(k) {
@@ -90,7 +111,10 @@ run_model <- function(k) {
   names(answers) <- cases$case_id
   for (i in seq_len(nrow(cases))) {
     answers[[i]] <- attempt(model, i)
-    saveRDS(answers, file.path(out, paste0(role, "-attempts.rds")))
+    partial <- file.path(out, paste0(role, "-attempts.tmp"))
+    saveRDS(answers, partial)
+    if (!file.rename(partial, file.path(out, paste0(role, "-attempts.rds"))))
+      stop("Could not save this arm's latest attempt.")
   }
   # Use a development case for controls. Held-out cases only enter the paired comparison.
   dev <- which(cases$split == "development")
@@ -115,7 +139,9 @@ run_model <- function(k) {
                  construction_text = texts, separate_trace = tr, layer = 12L, direction = direction),
             file.path(out, "development-controls.rds"))
   }
-  stopifnot(identical(unname(tools::sha256sum(model_files[k])), pins$sha256[k]))
+  stopifnot(identical(unname(file_hashes(model_files[k])), pins$sha256[k]))
 }
 for (k in seq_along(aliases)) run_model(k)
-writeLines("complete", file.path(out, "STATUS"))
+stopifnot(identical(build$source_sha256, file_hashes(names(build$source_sha256))))
+digest <- study_digest(out, any(cases$split == "development"))
+writeLines(c("complete", digest), file.path(out, "STATUS"))

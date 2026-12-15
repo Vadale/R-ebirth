@@ -1,14 +1,13 @@
 # Compare the two pinned models at the end of the same raw development inputs.
 library(relm)
+source("study.R")
 args <- commandArgs(TRUE)
 if (length(args) != 4L) stop("Usage: Rscript compare-models.R RUN_DIR CURRENT.gguf CHALLENGER.gguf NEW_DIR")
-if (!identical(readLines(file.path(args[1], "STATUS")), "complete")) stop("Incomplete run.")
-protocol <- readRDS(file.path(args[1], "protocol.rds"))
-cases_path <- file.path(args[1], "cases.csv")
-stopifnot(identical(unname(tools::sha256sum(cases_path)), protocol$cases_sha256),
-          identical(unname(tools::sha256sum(args[2:3])), protocol$models$sha256),
-          identical(unname(tools::sha256sum(getLoadedDLLs()[["relm"]][["path"]])), protocol$native_sha256))
-cases <- read.csv(cases_path, colClasses = "character", na.strings = character())
+study <- read_study(args[1])
+protocol <- study$protocol
+stopifnot(identical(unname(file_hashes(args[2:3])), protocol$models$sha256),
+          identical(unname(file_hashes(getLoadedDLLs()[["relm"]][["path"]])), protocol$native_sha256))
+cases <- study$cases
 dev <- head(which(cases$split == "development"), 2L)
 if (!length(dev)) stop("The diagnostic uses development inputs.")
 inputs <- setNames(cases$text_a[dev], cases$case_id[dev])
@@ -39,7 +38,7 @@ profile <- rbind(data.frame(role = "current", a$profile), data.frame(role = "cha
 if (!dir.create(args[4], showWarnings = FALSE)) stop("Use a new report directory.")
 write.csv(pair, file.path(args[4], "next-token.csv"), row.names = FALSE)
 write.csv(profile, file.path(args[4], "layer-profile.csv"), row.names = FALSE)
-saveRDS(list(inputs = inputs, current_ids = a$ids, challenger_ids = b$ids,
+saveRDS(list(study_id = study$id, inputs = inputs, current_ids = a$ids, challenger_ids = b$ids,
              models = protocol$models, native_sha256 = protocol$native_sha256),
         file.path(args[4], "alignment.rds"))
 print(profile, row.names = FALSE)
