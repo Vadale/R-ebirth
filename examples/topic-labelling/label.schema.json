@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "label": {"type": "string", "maxLength": 48},
+    "evidence_ref": {"type": "string", "enum": ["{{doc_a}}", "{{doc_b}}", ""]}
+  },
+  "required": ["label", "evidence_ref"],
+  "additionalProperties": false
+}
