@@ -2390,3 +2390,11 @@ RUSTSEC-2026-0649 and RUSTSEC-2026-0650. The updated crate uses zmij instead
 of ryu for floating-point formatting. Keep the existing schema and output
 contracts, Rust 1.85 floor and source-only offline R installation. Verify the
 locked dependencies, their licenses and the schema regressions on this version.
+
+### D-031 addendum — topic labelling example (2026-12-15)
+
+The founder approved jsonlite 2.0.0 for `examples/topic-labelling/run.R`.
+The script decodes the literal JSON object after relm validates it against
+the case schema. It keeps the original response and records decoding failures
+alongside other attempts. Scoring uses base R. This approval leaves relm's
+package dependencies and public API unchanged.

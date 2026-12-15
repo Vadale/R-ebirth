@@ -1,7 +1,9 @@
 # Run from this example directory. Inference is local and sequential.
 library(relm)
 source("study.R")
-if (!requireNamespace("jsonlite", quietly = TRUE)) stop("Install jsonlite to read labels.")
+if (!requireNamespace("jsonlite", quietly = TRUE) ||
+    as.character(utils::packageVersion("jsonlite")) != "2.0.0")
+  stop("Topic generation requires jsonlite 2.0.0.")
 args <- commandArgs(TRUE)
 if (length(args) != 4L) stop("Usage: Rscript run.R CASES.csv CURRENT.gguf CHALLENGER.gguf NEW_RUN_DIR")
 if (!file.exists(args[1])) stop("Supply a local CSV file.")

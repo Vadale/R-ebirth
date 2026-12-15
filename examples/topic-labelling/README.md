@@ -4,7 +4,7 @@ Use two local Qwen GGUFs to label the same groups of documents, inspect the evid
 
 ## Run the example
 
-From this directory, use R with `tools::sha256sum` and an installed relm with structured generation. The generation script reads model responses with jsonlite. The scoring script runs with stock R. Set `CURRENT_GGUF` to the registered Qwen2.5 0.5B Instruct Q8_0 and `CHALLENGER_GGUF` to the registered Qwen2.5 1.5B Instruct Q4_K_M. The script checks their SHA-256 values against relm's registry. Each output directory must be new and have an existing parent. The commands below keep local records under the repository's ignored `notes/` directory.
+From this directory, use R with `tools::sha256sum` and an installed relm with structured generation. Only `run.R` requires jsonlite 2.0.0 to read model responses. Install that version in the R library you use for this example. The scoring script runs with stock R. Set `CURRENT_GGUF` to the registered Qwen2.5 0.5B Instruct Q8_0 and `CHALLENGER_GGUF` to the registered Qwen2.5 1.5B Instruct Q4_K_M. The script checks their SHA-256 values against relm's registry. Each output directory must be new and have an existing parent. The commands below keep local records under the repository's ignored `notes/` directory.
 
 ```sh
 mkdir -p notes

@@ -101,6 +101,10 @@ jobs:
         if: steps.scope.outputs.full_checks != 'false'
         run: Rscript --vanilla tests/research-workflow/test-preflight.R
 
+      - name: Paired topic review (base R, no models)
+        if: matrix.config.os == 'ubuntu-24.04' && matrix.config.r == 'release' && steps.scope.outputs.full_checks != 'false'
+        run: Rscript --vanilla tests/topic-labelling/check-review.R
+
       # R parsing/formals stay covered on each supported R/platform combination.
       - name: Documentation surface and standalone example inventory (no models)
         if: steps.scope.outputs.full_checks != 'false'
