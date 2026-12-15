@@ -1,0 +1,5 @@
+case_id,group_id,split,doc_a,text_a,doc_b,text_b
+bus,timetable,development,B1,The evening bus now stops at the railway station.,B2,The revised bus timetable adds two evening journeys.
+loans,library,development,L1,The library extended book loans to four weeks.,L2,Readers can renew borrowed books online.
+drips,watering,validation,W1,The garden beds now use drip irrigation.,W2,Water reaches plant roots through perforated hoses.
+misc,noticeboard,validation,N1,The clock in the hall needs a new battery.,N2,The choir rehearses in the west room on Fridays.
