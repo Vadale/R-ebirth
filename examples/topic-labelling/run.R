@@ -1,31 +1,16 @@
 # Run from this example directory. Inference is local and sequential.
-library(relm)
 source("study.R")
+source("preflight.R")
+args <- commandArgs(TRUE)
+if (length(args) != 4L) stop("Usage: Rscript run.R CASES.csv CURRENT.gguf CHALLENGER.gguf NEW_RUN_DIR")
+input <- read_cases(args[1])
+cases <- input$cases
+show_plan(study_plan(cases))
+
+library(relm)
 if (!requireNamespace("jsonlite", quietly = TRUE) ||
     as.character(utils::packageVersion("jsonlite")) != "2.0.0")
   stop("Topic generation requires jsonlite 2.0.0.")
-args <- commandArgs(TRUE)
-if (length(args) != 4L) stop("Usage: Rscript run.R CASES.csv CURRENT.gguf CHALLENGER.gguf NEW_RUN_DIR")
-if (!file.exists(args[1])) stop("Supply a local CSV file.")
-input_hash <- unname(file_hashes(args[1]))
-cases <- read.csv(args[1], colClasses = "character", na.strings = character(),
-                  check.names = FALSE, row.names = NULL, fill = FALSE)
-fields <- c("case_id", "group_id", "split", "doc_a", "text_a", "doc_b", "text_b")
-stopifnot(identical(input_hash, unname(file_hashes(args[1]))),
-          identical(names(cases), fields), nrow(cases) >= 1L, nrow(cases) <= 64L, !anyNA(cases),
-          all(trimws(cases$group_id) == cases$group_id),
-          all(nzchar(trimws(as.matrix(cases)))), !anyDuplicated(cases$case_id),
-          all(cases$split %in% c("development", "validation", "heldout")),
-          all(nchar(c(cases$text_a, cases$text_b), type = "bytes") <= 1024L),
-          all(grepl("^[A-Za-z0-9_-]{1,24}$", c(cases$case_id, cases$doc_a, cases$doc_b), useBytes = TRUE)),
-          all(cases$doc_a != cases$doc_b))
-if (anyDuplicated(unique(cases[c("group_id", "split")])$group_id))
-  stop("Assign every case in a group to the same split.")
-docs <- rbind(data.frame(id = cases$doc_a, text = cases$text_a, group = cases$group_id),
-              data.frame(id = cases$doc_b, text = cases$text_b, group = cases$group_id))
-if (anyDuplicated(unique(docs)$id)) stop("A document ID must identify one text and one group.")
-if (anyDuplicated(unique(docs[c("text", "group")])$text)) stop("Repeated text must stay in one group.")
-
 model_files <- normalizePath(args[2:3], mustWork = TRUE)
 aliases <- c(current = "qwen2.5-0.5b-instruct-q8_0", challenger = "qwen2.5-1.5b-instruct-q4_k_m")
 registry <- read.csv(system.file("models.csv", package = "relm"))
@@ -58,8 +43,8 @@ build <- list(relm = as.character(packageVersion("relm")), R = R.version.string,
               jsonlite = as.character(packageVersion("jsonlite")), platform = R.version$platform,
               started = Sys.time(), challenger_left = challenger_left,
               native_sha256 = unname(file_hashes(getLoadedDLLs()[["relm"]][["path"]])),
-              input_sha256 = input_hash, cases_sha256 = unname(file_hashes(file.path(out, "cases.csv"))),
-              source_sha256 = file_hashes(c("run.R", "study.R", "review.R", "label.schema.json")),
+              input_sha256 = input$hash, cases_sha256 = unname(file_hashes(file.path(out, "cases.csv"))),
+              source_sha256 = file_hashes(c("run.R", "preflight.R", "study.R", "review.R", "label.schema.json")),
               models = pins[c("alias", "sha256", "size_bytes")], generation = generation,
               prompts = prompts, schemas = setNames(schemas, cases$case_id), context_length = 512L, backend = "cpu",
               template = "Embedded GGUF with relm's Qwen chat formatter",

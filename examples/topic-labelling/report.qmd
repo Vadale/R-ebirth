@@ -1,0 +1,144 @@
+---
+title: "Paired topic benchmark"
+subtitle: "Local model comparison · Analyst report"
+format:
+  html:
+    embed-resources: true
+    toc: true
+    theme: default
+    page-layout: article
+    include-in-header:
+      text: |
+        <style>
+        body { font-family: system-ui, sans-serif; color: #193755; }
+        h2 { color: #11695e; }
+        td { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+        </style>
+execute:
+  echo: false
+  error: false
+---
+
+```{r}
+if (!identical(unname(tools::sha256sum("summary.rds")), "__SUMMARY_SHA256__"))
+  stop("Summary differs from the scored study. Render the files produced together by report.R.")
+s <- readRDS("summary.rds")
+cfg <- s$settings
+perf <- s$performance
+covered <- sum(s$coverage$cases[s$coverage$split == "heldout"])
+show_table <- function(x, headings) {
+  knitr::kable(x, col.names = headings, row.names = FALSE, digits = 3, format = "html", escape = TRUE)
+}
+```
+
+::: {.callout-note icon="false"}
+## Decision · `r s$decision`
+
+**`r s$groups` held-out groups** and **`r s$completed` of `r covered` pairs scored**.
+
+`r if (!s$reachable) "A switch is unreachable at this group count even with perfect scores." else if (s$completed < covered) "Every held-out pair needs a score before the decision rule can run." else "The rule gives equal weight to each group and checks both latency and structural validity."`
+:::
+
+## Models and study design
+
+```{r}
+show_table(data.frame(role = perf$role, s$models[c("alias", "quantization")]),
+           c("Role", "Local model", "Quantization"))
+```
+
+```{r}
+show_table(s$coverage, c("Split", "Pairs", "Groups"))
+```
+
+The two configurations saw the same pairs. Only held-out groups enter the decision.
+The analyst must verify independence and confirm that the evaluation data were untouched.
+
+## Paired judgments
+
+Wins and losses refer to the challenger. Ties score zero. Blank and insufficient judgments have no score.
+
+```{r}
+show_table(s$outcomes, c("Wins", "Ties", "Losses", "Insufficient", "Blank"))
+```
+
+`r if (is.na(s$estimate)) "The interval is unavailable. It requires eight or more independent held-out groups and complete scores." else sprintf("Mean group score **%.3f**, with 95%% Hoeffding interval **[%.3f, %.3f]**.", s$estimate, s$interval[1], s$interval[2])`
+
+```{r}
+#| fig-height: 1.65
+#| fig-width: 7
+#| fig-alt: "Mean score and its 95 percent interval compared with the switching threshold."
+if (!is.na(s$estimate)) {
+  par(mar = c(3, 1, 1.6, 1), family = "sans")
+  plot(NA, xlim = c(-1, 1), ylim = c(0, 1), axes = FALSE, xlab = "", ylab = "")
+  axis(1, at = seq(-1, 1, 0.25), col = "#b9c9d1", col.axis = "#30445a")
+  abline(v = 0.25, col = "#ab461e", lty = 2)
+  text(0.25, 0.88, "Switch threshold", pos = 4, col = "#ab461e", cex = 0.85)
+  segments(s$interval[1], 0.4, s$interval[2], 0.4, col = "#117567", lwd = 4)
+  points(s$estimate, 0.4, pch = 19, cex = 1.5, col = "#193755")
+}
+```
+
+A switch requires a lower bound strictly above 0.25 and an eligible challenger.
+Eligibility requires at least 90% admissible answers and a median call time of at most 30 seconds.
+With sufficient complete data, retain an eligible current setup if the challenger fails eligibility
+or the upper bound is at most 0.25. Otherwise the result is inconclusive.
+
+```{r}
+show_table(s$metrics, c("Held-out arm", "Calls", "Admissible", "Fraction", "Median (s)"))
+```
+
+## All primary calls
+
+Cited answers and explicit abstentions count as structurally admissible.
+Reviewers still need to assess whether the cited evidence supports the label.
+Timing includes failed calls and excludes development controls.
+
+```{r}
+#| fig-height: 4.5
+#| fig-width: 7
+#| fig-alt: "All primary calls by status and median wall seconds with interquartile ranges for each model."
+par(mfrow = c(2, 1), mar = c(3, 7, 2, 1), family = "sans", las = 1, col.axis = "#30445a")
+palette <- c("#117567", "#55799f", "#d1912c", "#ad493c")
+counts <- t(as.matrix(perf[c("cited", "abstentions", "invalid", "errors")]))
+barplot(counts, horiz = TRUE, names.arg = perf$role, col = palette, border = NA, axes = FALSE,
+        xlim = c(0, max(perf$attempts)), main = "Primary calls by outcome", cex.names = 0.9)
+ticks <- pretty(c(0, max(perf$attempts)))
+axis(1, at = ticks[ticks %% 1 == 0])
+legend("bottom", inset = c(0, -0.55), xpd = NA, horiz = TRUE, bty = "n", cex = 0.85,
+       fill = palette, border = NA, legend = c("Cited", "Abstained", "Invalid", "Error"))
+plot(NA, xlim = c(0, max(0.01, perf$p75) * 1.08), ylim = c(0.4, 2.6), yaxt = "n",
+     xlab = "", ylab = "", bty = "n", main = "Seconds per call · median and middle 50%")
+axis(2, at = 1:2, labels = perf$role, tick = FALSE, cex.axis = 0.9)
+segments(perf$p25, 1:2, perf$p75, 1:2, lwd = 5, col = "#8abeb8")
+points(perf$median, 1:2, pch = 19, cex = 1.3, col = "#193755")
+```
+
+```{r}
+show_table(perf, c("Arm", "Calls", "Cited", "Abstained", "Invalid", "Errors", "P25 (s)", "Median (s)", "P75 (s)"))
+```
+
+## Development controls
+
+`r if (is.null(s$controls)) "No development case was available." else "The first development pair was repeated with the current model. The static direction uses residuals at layer 12. Text equality alone cannot establish a quality improvement."`
+
+```{r}
+if (!is.null(s$controls)) show_table(s$controls, c("Condition", "Status", "Seconds", "Text vs baseline"))
+```
+
+## Reproduction record
+
+This report replays stored measurements. Actual CPU thread count, peak memory and the full chat token stream were unavailable. Timings apply to the original host.
+
+```{r}
+values <- c(cfg$R, cfg$relm, cfg$jsonlite, cfg$backend, cfg$context_length, cfg$template,
+            cfg$generation$temperature, cfg$generation$top_p, cfg$generation$seed, cfg$generation$max_tokens)
+keys <- c("R", "relm", "jsonlite", "Backend", "Context length", "Template",
+          "Temperature", "Top-p", "Seed", "Maximum output tokens")
+show_table(data.frame(keys, values), c("Recorded setting", "Value"))
+```
+
+```{r}
+show_table(data.frame(item = c("Study", "Current GGUF", "Challenger GGUF", "Native library"),
+                      digest = c(s$id, s$models$sha256, cfg$native_sha256)),
+           c("Artifact", "Identity / SHA-256"))
+```
