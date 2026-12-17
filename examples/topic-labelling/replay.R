@@ -1,5 +1,7 @@
 # Run from this example directory. Only read the trusted, versioned recording.
 library(relm)
+source("diagnostics.R")
+source("diagnostic-plots.R")
 args <- commandArgs(TRUE)
 if (length(args) != 1L) stop("Usage: Rscript replay.R NEW_REPORT_DIR")
 recorded <- file.path("..", "research-first-use", "recorded")
@@ -22,14 +24,19 @@ replay <- function(id) {
   equal_prefix <- if (is.na(first)) length(common) else first - 1L
   acknowledged <- b$timeline[b$timeline$intervention == 1L & b$timeline$coef == 1, , drop = FALSE]
   stopifnot(nrow(acknowledged) > 0L)
-  data.frame(prompt = id, original_tokens = length(a$ids), steered_tokens = length(b$ids),
+  summary <- data.frame(prompt = id, original_tokens = length(a$ids), steered_tokens = length(b$ids),
     first_different_token = first, equal_generated_prefix = equal_prefix,
     first_observed_unit_coefficient_state = acknowledged$state_id[1L],
     original_token_id = a$ids[first], steered_token_id = b$ids[first],
     zero_control_equal = identical(a$ids, zero$ids) && identical(a$text, zero$text),
     first_state_residual_l2 = sqrt(sum(paired$difference^2)))
+  moves <- largest_changes(paired)
+  list(summary = summary, changes = data.frame(prompt = id, source_pos = a$first$step$source_pos, moves))
 }
-results <- do.call(rbind, lapply(c("direct", "explicit"), replay))
+prompts <- c("direct", "explicit")
+observations <- lapply(setNames(prompts, prompts), replay)
+results <- do.call(rbind, lapply(observations, "[[", "summary"))
+changes <- lapply(observations, "[[", "changes")
 captures <- read_record("construction.rds")
 labels <- read.csv(file.path(recorded, "capture-summary.csv"))
 # Rows are separate end-of-prompt observations within one model and one layer.
@@ -45,10 +52,15 @@ scores <- data.frame(prompt = labels$prompt_id, position = labels$source_positio
 if (!dir.create(args[1], showWarnings = FALSE)) stop("Use a new report directory.")
 write.csv(scores, file.path(args[1], "layer-pca.csv"), row.names = FALSE)
 write.csv(results, file.path(args[1], "token-comparison.csv"), row.names = FALSE)
+write.csv(do.call(rbind, changes), file.path(args[1], "coordinate-changes.csv"), row.names = FALSE)
+plot_changes(file.path(args[1], "coordinate-changes.pdf"), changes)
 report <- c("# Replay of the recorded intervention", "",
   "Qwen2.5 0.5B Q8_0, CPU, relm 0.4.0 recording, residual layer 12.",
   "The first unequal token is selected after the equal generated prefix.",
   "The first recorded state already has the static unit coefficient.",
+  "See [the largest coordinate changes](coordinate-changes.pdf) at that first matched state.",
+  "The signed differences in coordinate-changes.csv are steered minus baseline.",
+  "A large displacement at the intervention site does not establish a causal role in the answer.",
   "", "```", capture.output(print(results, row.names = FALSE)), "```", "",
   "## Construction prompts", "",
   "PCA uses four end-of-prompt vectors. Source positions refer to each original prompt.",

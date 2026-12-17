@@ -26,9 +26,30 @@ Rscript compare-models.R notes/study "$CURRENT_GGUF" "$CHALLENGER_GGUF" notes/di
 Rscript replay.R notes/replay
 ```
 
-Open `notes/review/report.md` for the decision and `notes/review/attempts.csv` for the answers and failure reasons. `notes/diagnostics/next-token.csv` compares the two models' eight highest-ranked next tokens for up to two raw development inputs. It checks input token IDs, observed last positions and shared output pieces. A missing probability means that the token fell outside one top-eight list. `notes/diagnostics/layer-profile.csv` summarizes the residual RMS within each model at layers 1 and 12. The two hidden widths differ.
+Open `notes/review/report.md` for the decision and `notes/review/attempts.csv` for the answers and failure reasons.
+
+## Inspect development inputs
+
+`compare-models.R` asks how the residual stream evolves with depth in each model and whether the two models agree on the likely next token. It reads `text_a` from the first two development cases (or one if only one is available). It runs separate forward passes on the raw text without the topic prompt, chat template, schema or steering. It never uses validation or held-out cases.
+
+Open the following files under `notes/diagnostics/`.
+
+| File | How to read it |
+| --- | --- |
+| `diagnostics.pdf` and `layer-dynamics.csv` | Each model has its own column and scales. For the last input token, follow the residual RMS at layers 1, 6, 12, 18 and the final block. L2 distance and cosine similarity refer to the previous **sampled** layer. The first comparison and cosine for a zero vector are unavailable. |
+| `layer-profile.csv` | The original two-layer RMS table for layers 1 and 12. |
+| `next-token.pdf` and `next-token.csv` | Compare the top eight predictions by token ID. A single marker means the other rank and probability are unknown. Differences are challenger minus current for shared IDs only. |
+| `token-agreement.csv` | Check whether the first choices match, count shared candidates and compare the total probability mass of each top eight. The mean absolute probability gap covers shared IDs only and is missing when there are none. Each probability uses the full vocabulary denominator. |
+
+PCA centers each residual coordinate across the five sampled layers, separately for each input and model. The plot reports each component's share of total variance. Missing axes have no measurable variation. Axis signs can flip. The models have different widths (896 and 1,536), depths and quantizations. Compare prediction behavior on the aligned inputs. Subtracting neurons or PCA scores across these models would have no justified interpretation. This experiment cannot isolate the effect of quantization or establish label quality.
+
+The script checks file hashes, handle settings, input round trips, complete raw token IDs and pieces, observed last positions and shared candidate pieces. These checks cover the inputs and token IDs seen here. They do not prove global tokenizer equivalence. Keep `alignment.rds` private because it contains input text. It records the study ID, model identities, source and output hashes for this separate diagnostic run. A complete directory has a `STATUS` file with the SHA-256 of that record.
+
+## Inspect a recorded intervention
 
 The [earlier recorded steering experiment](../research-first-use/README.md) can be replayed independently with relm and no GGUF. `notes/replay/replay.md` shows the first divergent token, the preceding shared prefix and the first state recording the static coefficient. It also reports four PCA scores from the recorded construction traces. These data come from a different experiment and relm version. Only open trusted RDS files.
+
+Open `notes/replay/coordinate-changes.pdf` to see baseline and steered residuals at the first matched state of each recorded prompt. The CSV lists the eight largest absolute shifts with signed differences and source positions. The script uses `llm_compare()` and requires aligned histories. A large shift at the intervention site describes the applied change. It cannot identify a causal mechanism or explain a later selected token on its own.
 
 ## What is measured
 
