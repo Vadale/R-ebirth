@@ -182,6 +182,10 @@ jobs:
           needs: check
           working-directory: rebirth
 
+      - name: Topic benchmark preflight and Quarto report (no models)
+        if: matrix.config.os == 'ubuntu-24.04' && matrix.config.r == 'release' && steps.scope.outputs.full_checks != 'false'
+        run: Rscript --vanilla tests/topic-labelling/check-benchmark.R
+
       # Independent WP11a references; the installed-product gate runs below.
       # glmnet is already a Suggests dependency installed by setup-r-dependencies.
       - name: Probe statistical references and split audit (no model)
