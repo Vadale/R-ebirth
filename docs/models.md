@@ -58,22 +58,27 @@ registry can differ from the one in an older installation; inspect the installed
 registry rather than assuming an alias exists.
 
 `chat = TRUE`, the generation default, applies the model's chat template.
-Use `chat = FALSE` for raw continuation. A model needs an appropriate template
-for chat; changing that flag is a deliberate change to the input format.
+Each element of a prompt vector is a separate user request. Chat requires
+a suitable model template. Use `chat = FALSE` for raw continuation.
+Passing a formatted transcript as raw text changes how
+special tokens are parsed. See the [chat compatibility checks](chat-history.md)
+for the Qwen2.5 default system message, proposed history rules and
+the boundary between single prompts and conversations.
 
 ### Modern chat templates
 
 Chat support depends on the embedded template as well as the architecture.
-The D-054 formatter recognizes four exact source templates: Qwen3.5-9B's
-original author template and pinned Unsloth GGUF spelling, Qwen3.8-27B's
-pinned Unsloth GGUF spelling, and Gemma4-12B-it's original template. Provenance and independent reference bytes
+The D-054 formatter recognizes five exact source templates. These cover
+Qwen3.5-9B's author and Unsloth GGUF spellings, the Unsloth GGUF spellings
+for Qwen3.5-35B-A3B and Qwen3.8-27B, and Gemma4-12B-it's original template.
+Provenance and independent reference bytes
 are in `rebirth/src/rust/rebirth-llm/tests/fixtures/modern-chat/README.md`.
 
 For the single user prompt accepted by `llm_generate()`, ordinary Qwen chat
-preserves the template's declared default: thinking for the author spelling,
-non-thinking for the supported Qwen3.5 GGUF spelling. Qwen3.8 preserves its
-default `xhigh` reasoning system turn and thinking opener. Schema-constrained
-output uses the template's non-thinking mode, including omission of that
+preserves the template's declared default. Qwen3.5 uses thinking for the
+9B author and 35B-A3B GGUF spellings and non-thinking for the 9B GGUF spelling.
+Qwen3.8 preserves its default `xhigh` reasoning system turn and thinking opener.
+Schema-constrained output uses the template's non-thinking mode, omitting that
 Qwen3.8 reasoning system turn. Gemma4 uses its modern turn/channel markers
 and non-thinking default. No response text is stripped or repaired. Modified
 modern templates are refused rather than replaced with a guessed legacy format.
