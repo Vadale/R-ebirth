@@ -1,6 +1,7 @@
 # Offline replay of one trusted, versioned experiment. Run from repository root.
 recorded <- "examples/research-first-use/recorded"
 assets <- "examples/experiment-replay"
+source(file.path(assets, "page.R"))
 manifest <- "8f037ccd41d3456388641a76bb70cba92f6d5066155191158432cfb080b6e7ce"
 inputs <- c("all-results.rds", "direct-comparison.rds", "explicit-comparison.rds",
             "timings.csv", "settings.rds", "design.csv", "manual-review.csv")
@@ -99,34 +100,16 @@ read_recording <- function(dir = recorded) {
   list(direct = pair("direct"), explicit = pair("explicit"))
 }
 
-# Only selected columns enter the file. Encode strings before embedding inert
-# tab-separated data so recorded text cannot become markup or split a row.
-table_block <- function(id, x) {
-  columns <- lapply(x, function(col) {
-    if (is.character(col)) return(URLencode(enc2utf8(col), reserved = TRUE, repeated = TRUE))
-    if (is.double(col)) return(ifelse(is.na(col), "", sprintf("%.17g", col)))
-    ifelse(is.na(col), "", as.character(col))
-  })
-  c(sprintf('<script type="text/plain" id="%s">', id), paste(names(x), collapse = "\t"),
-    do.call(paste, c(columns, sep = "\t")), "</script>")
-}
-
 build <- function(out) {
   if (file.exists(out)) stop("Choose a new file.")
   study <- read_recording()
-  read_asset <- function(name) readLines(file.path(assets, name), encoding = "UTF-8")
   blocks <- list()
   for (id in names(study)) {
     for (field in c("meta", "conditions", "original", "zero", "addition", "prob", "residual")) {
       blocks[[length(blocks) + 1L]] <- table_block(paste(id, field, sep = "-"), study[[id]][[field]])
     }
   }
-  parts <- list("@@STYLE@@" = read_asset("style.css"), "@@DATA@@" = unlist(blocks),
-                "@@SCRIPT@@" = read_asset("viewer.js"))
-  template <- read_asset("viewer.html")
-  stopifnot(all(vapply(names(parts), function(k) sum(template == k) == 1L, logical(1))))
-  lines <- unlist(lapply(template, function(line) if (line %in% names(parts)) parts[[line]] else line))
-  writeLines(lines, out, useBytes = TRUE)
+  write_page(out, assets, "viewer", blocks)
 }
 
 if (sys.nframe() == 0L) {

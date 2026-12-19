@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Topic benchmark · relm</title>
+<style>
+@@STYLE@@
+</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><svg viewBox="0 0 34 32" width="32" height="32" aria-hidden="true">
+    <path d="M3 19V13M10 26V6M17 30V2M24 24V8M31 19V13" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+  </svg>relm</div>
+  <span class="product">Experiment replay</span>
+  <div class="actions">
+    <button id="info"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5m0-4v1"/></svg>Study details</button>
+    <button id="export" class="solid"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Export CSV</button>
+  </div>
+</div></header>
+<main class="wrap">
+  <div class="intro">
+    <div><div class="eyebrow"><span class="dot"></span>Private analyst view</div>
+      <h1>Topic benchmark</h1></div>
+    <div class="stamp"><span id="ratingType"></span><span id="study"></span></div>
+  </div>
+  <div class="overview">
+    <section class="panel decision">
+      <div class="eyebrow">Held-out decision</div>
+      <h2 id="decision"></h2>
+      <p id="coverage"></p>
+      <p id="interval"></p>
+      <div id="outcomes"></div>
+    </section>
+    <section class="panel comparison">
+      <div class="section-title"><h2>Primary calls</h2><span>All cases · median time</span></div>
+      <div id="models"></div>
+      <div class="key"><span class="cited">Cited</span><span class="review">Abstained</span>
+        <span class="invalid_evidence">Invalid</span><span class="error">Error</span></div>
+    </section>
+  </div>
+  <section class="explorer">
+    <div class="toolbar">
+      <h2>Case explorer</h2>
+      <div class="filters">
+        <select id="split" aria-label="Filter by split">
+          <option value="">All splits</option>
+          <option value="development">Development</option>
+          <option value="validation">Validation</option>
+          <option value="heldout">Held out</option>
+        </select>
+        <select id="filter" aria-label="Filter by result">
+          <option value="all">All results</option>
+          <option value="changed">Different answers</option>
+          <option value="failed">Error or invalid</option>
+          <option value="abstained">Abstention</option>
+          <option value="current">Current preferred</option>
+          <option value="challenger">Challenger preferred</option>
+          <option value="tie">Tie</option>
+          <option value="insufficient">Insufficient evidence</option>
+          <option value="blank">Unrated</option>
+          <option value="diagnostic">With diagnostics</option>
+        </select>
+        <button id="reset">Reset</button>
+      </div>
+    </div>
+    <p id="empty" class="panel" hidden>No matching cases. Reset the filters to see all pairs.</p>
+    <div id="case" class="panel">
+      <div class="navigator">
+        <select id="jump" aria-label="Choose case"></select>
+        <span id="group"></span>
+        <div class="paging">
+          <span id="counter" role="status"></span>
+          <button id="prev" aria-label="Previous case"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <button id="next" aria-label="Next case"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>
+      </div>
+      <div id="documents"></div>
+      <div id="answers" class="columns"></div>
+      <div id="judgment"></div>
+    </div>
+  </section>
+  <section id="controlPanel" class="panel extra" hidden>
+    <h2>Development controls</h2>
+    <p>Current model · response text compared with baseline. Differences alone cannot establish better labels.</p>
+    <div id="controlRows"></div>
+  </section>
+  <section id="diagnosticPanel" class="panel extra" hidden>
+    <h2>Separate diagnostic run</h2>
+    <p>Last token of the first raw document. No chat, schema or steering. Each residual RMS chart uses its own scale.</p>
+    <div class="columns" id="profiles"></div><p id="agreementText"></p>
+  </section>
+  <footer>Private, unblinded study · Keep this file with the analyst. Give reviewers only the blind sheet and rating tool.</footer>
+</main>
+<dialog id="details" aria-labelledby="heading">
+  <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+  <h2 id="heading">Study details</h2>
+  <dl id="settings"></dl>
+  <p>The frozen R scorer weights held-out groups equally. A switch requires a 95% lower bound above 0.25, at least 90% admissible challenger responses and median time at most 30 seconds. Verify group independence before using the decision.</p>
+  <p>Recorded call times exclude separate diagnostics. Thread count and peak memory are unavailable. A citation alone does not establish label quality.</p>
+</dialog>
+<dialog id="download" aria-labelledby="downloadTitle">
+  <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+  <h2 id="downloadTitle">Export filtered results</h2>
+  <p id="selection"></p>
+  <p>The CSV includes study ID, row numbers, splits, outcomes, times, A/B assignments and judgments. It excludes document text, identifiers for cases and groups, and answers.</p>
+  <p>Keep this unblinded export private. Filters leave the study decision unchanged.</p>
+  <button id="save" class="solid">Download CSV</button>
+</dialog>
+<noscript>Enable JavaScript locally to explore this benchmark.</noscript>
+@@DATA@@
+<script>
+@@SCRIPT@@
+</script>
+</body>
+</html>

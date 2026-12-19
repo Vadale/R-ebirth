@@ -6,6 +6,11 @@ The recording used relm 0.4.0 and Qwen2.5-0.5B-Instruct Q8_0 on CPU on
 12 October 2026. All six responses named a city without supporting evidence.
 A change in the answer did not improve accuracy here.
 
+For a saved topic benchmark and returned blind ratings, use the
+[private analyst view](../topic-labelling/README.md#explore-the-scored-cases-offline).
+It shares this offline viewer's page builder. Its case explorer keeps the
+two model identities visible to the analyst.
+
 ## Open the viewer
 
 From the repository root, use a recent stock R with `tools::sha256sum()`

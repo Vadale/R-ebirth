@@ -107,6 +107,13 @@ jobs:
           node --check examples/experiment-replay/viewer.js
           Rscript --vanilla tests/experiment-replay/check.R
 
+      - name: Topic analyst viewer (base R and Node, no models)
+        if: matrix.config.os == 'ubuntu-24.04' && matrix.config.r == 'release' && steps.scope.outputs.full_checks != 'false'
+        run: |
+          node --check examples/experiment-replay/page.js
+          node --check examples/experiment-replay/topics.js
+          Rscript --vanilla tests/topic-labelling/check-viewer.R
+
       - name: Chat history design (base R, no models)
         if: matrix.config.os == 'ubuntu-24.04' && matrix.config.r == 'release' && steps.scope.outputs.full_checks != 'false'
         run: Rscript --vanilla tests/chat-history/check-history.R

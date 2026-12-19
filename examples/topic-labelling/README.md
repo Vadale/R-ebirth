@@ -109,6 +109,65 @@ Rscript review.R notes/study notes/scored notes/rated.csv
 
 The scored directory retains the choices in case order. The analyst's `paired-scores.csv` reveals the assignment and the score per pair. Blank and insufficient judgments have missing scores. The [model-free regression checks](../../tests/topic-labelling/check-review.R) exercise these rules with synthetic cases.
 
+## Explore the scored cases offline
+
+**Analyst only.** The interactive viewer reveals which model wrote each answer.
+Keep the HTML and its CSV exports private. Give reviewers only the original
+blind sheet and [blind review tool](blind-review.html).
+
+From this example directory, run [view.R](view.R) with a trusted saved study,
+a new output directory and, optionally, the CSV returned by the reviewer.
+
+```sh
+Rscript --vanilla view.R notes/study notes/explorer notes/rated.csv
+```
+
+Open `notes/explorer/topics.html` in a browser with JavaScript enabled.
+The builder uses stock R and the [offline replay viewer](../experiment-replay/README.md).
+It runs the original scorer and report preparation, so it checks the study,
+assignment and returned sheet before showing results. The aggregate Quarto
+files remain in `summary/`. The interactive page includes the source documents,
+cited answers, settings, judgments and model identities. It runs locally
+without a model, Quarto, a server or external requests.
+
+- **Case explorer** shows the recorded A/B assignment, choice, status and
+  time per call. Filter by split, differing answers, errors, abstentions or
+  rating. A blank choice is unrated. Insufficient evidence is a judgment
+  without a score. A tie scores zero. The top panels stay fixed as you filter.
+- **Held-out decision** comes directly from the frozen R scoring rule.
+  Primary call counts and time summaries cover all splits. Only held-out
+  groups enter the decision. **Study details** includes the held-out
+  validity counts and median times for each model.
+- **Export CSV** downloads just the filtered rows with their original
+  one-based row numbers, study ID, rating source and file digest, assignments, outcomes and
+  scores. This private analysis table omits document text and labels.
+  Use the reviewer's original CSV for scoring.
+- On the first development case, compare the repeat, zero and unit controls
+  with the current model's baseline. The table compares response text.
+  It cannot establish that an intervention improved label quality.
+
+Omit the last argument to inspect an unrated run. The viewer labels an
+imported CSV as supplied ratings without identifying the rater. For a test
+with simulated choices, set `RELM_SIMULATED_RATINGS=1` for that command.
+This marks both the page and the filtered export. Use a new directory each time.
+
+### Include saved diagnostics
+
+If you already have the [diagnostic run](#inspect-development-inputs) for
+this study, point to its trusted local directory for that invocation.
+
+```sh
+RELM_TOPIC_DIAGNOSTICS=notes/diagnostics Rscript --vanilla view.R notes/study notes/with-layers notes/rated.csv
+```
+
+The builder verifies the alignment record, study and model identities, native
+library digest, source files, raw inputs, matched IDs and both displayed
+tables. Keep the original scripts with the study. A changed or mismatched
+record stops the build. Only recorded development inputs have this panel.
+It shows within-model residual RMS and top-eight token overlap from separate
+raw-text forward passes. These observations cannot explain which label won.
+Use only trusted RDS files. Checksums detect changed data and mixed studies.
+
 ## Render the analyst report
 
 Use `report.R` with the same arguments as `review.R` and a fresh output directory. It runs the original scorer against the trusted study and produces the usual private files plus an aggregate `summary/` directory. Omit the ratings argument for an unscored report. Neither step loads a model. Rendering requires the Quarto CLI with its R engine (knitr and rmarkdown).
