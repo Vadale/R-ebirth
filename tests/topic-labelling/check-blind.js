@@ -14,7 +14,7 @@ new vm.Script(scripts[0][1]).runInNewContext(api);
 new vm.Script(scripts[1][1]); // Also check syntax of the DOM bindings.
 
 const csv = fs.readFileSync(input, "utf8");
-assert.doesNotMatch(csv, /private_one|private_two/);
+assert.doesNotMatch(csv, /private_one|private_two|qwen2\.5-0\.5b-instruct-q8_0|qwen2\.5-1\.5b-instruct-q4_k_m/);
 const rows = api.readSheet(csv);
 assert.equal(rows.length, 5);
 assert.equal(rows[0].case_id, "001");

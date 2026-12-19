@@ -2,6 +2,7 @@
 test <- normalizePath("tests/topic-labelling/check-blind.js")
 setwd("examples/topic-labelling")
 source("study.R")
+source("preflight.R")
 root <- tempfile("blind-")
 run <- file.path(root, "study")
 stopifnot(dir.create(root), dir.create(run))
@@ -11,10 +12,12 @@ cases <- data.frame(case_id = c("001", "two", "three", "four", "five"), group_id
 cases$text_a[1] <- "Città, \"München\"\n東京 </script>"
 cases$text_b[1] <- "NA"
 write.csv(cases, file.path(run, "cases.csv"), row.names = FALSE)
-protocol <- list(prompts = setNames(rep("prompt", 5), cases$case_id),
-                 models = data.frame(alias = c("private_one", "private_two")),
+input <- load_plan(file.path(run, "cases.csv"))
+protocol <- list(settings = input$settings, plan_id = input$id, generation = input$generation,
+                 prompts = setNames(rep("prompt", 5), cases$case_id),
+                 models = data.frame(alias = unname(input$aliases)),
                  cases_sha256 = unname(tools::sha256sum(file.path(run, "cases.csv"))),
-                 source_sha256 = tools::sha256sum(c("study.R", "review.R")),
+                 source_sha256 = input$source_sha256,
                  challenger_left = c(TRUE, TRUE, FALSE, FALSE, TRUE))
 saveRDS(protocol, file.path(run, "protocol.rds"))
 label <- function(i, value) {

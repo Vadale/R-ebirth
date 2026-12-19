@@ -1,6 +1,7 @@
 # Ubuntu R release. Synthetic data only, no installed relm or GGUF files.
 setwd("examples/topic-labelling")
 source("study.R")
+source("preflight.R")
 root <- tempfile("topic view ")
 run <- file.path(root, "study")
 stopifnot(dir.create(root), dir.create(run))
@@ -12,12 +13,14 @@ cases <- data.frame(case_id = sprintf("%03d", i), group_id = paste0("group", i),
 cases$text_a[1] <- "</script>\n\t%3C Città"
 path <- file.path(run, "cases.csv")
 write.csv(cases, path, row.names = FALSE)
-protocol <- list(prompts = setNames(rep("secret_prompt", 15), cases$case_id),
-                 models = data.frame(alias = c("original", "alternative"), sha256 = strrep(c("a", "b"), 64)),
-                 cases_sha256 = unname(file_hashes(path)), source_sha256 = file_hashes(c("study.R", "review.R")),
+input <- load_plan(file.path(run, "cases.csv"))
+protocol <- list(settings = input$settings, plan_id = input$id, generation = input$generation,
+                 prompts = setNames(rep("secret_prompt", 15), cases$case_id),
+                 models = data.frame(alias = unname(input$aliases), sha256 = strrep(c("a", "b"), 64)),
+                 cases_sha256 = unname(file_hashes(path)), source_sha256 = input$source_sha256,
                  challenger_left = i %% 2 == 0, backend = "cpu", context_length = 512L,
                  R = R.version.string, relm = "fixture", native_sha256 = strrep("d", 64),
-                 template = "fixture", generation = list(temperature = 0, top_p = 1, seed = 42L, max_tokens = 96L))
+                 template = "fixture")
 saveRDS(protocol, file.path(run, "protocol.rds"))
 for (role in c("current", "challenger")) {
   saveRDS(list(quantization = "test", path = "secret_path"), file.path(run, paste0(role, "-model.rds")))

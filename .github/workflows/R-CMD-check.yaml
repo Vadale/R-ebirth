@@ -118,6 +118,10 @@ jobs:
         if: matrix.config.os == 'ubuntu-24.04' && matrix.config.r == 'release' && steps.scope.outputs.full_checks != 'false'
         run: Rscript --vanilla tests/chat-history/check-history.R
 
+      - name: Topic benchmark configuration (base R, no models)
+        if: matrix.config.os == 'ubuntu-24.04' && matrix.config.r == 'release' && steps.scope.outputs.full_checks != 'false'
+        run: Rscript --vanilla tests/topic-labelling/check-config.R
+
       - name: Paired topic review (base R, no models)
         if: matrix.config.os == 'ubuntu-24.04' && matrix.config.r == 'release' && steps.scope.outputs.full_checks != 'false'
         run: Rscript --vanilla tests/topic-labelling/check-review.R

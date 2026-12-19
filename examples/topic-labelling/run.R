@@ -2,17 +2,17 @@
 source("study.R")
 source("preflight.R")
 args <- commandArgs(TRUE)
-if (length(args) != 4L) stop("Usage: Rscript run.R CASES.csv CURRENT.gguf CHALLENGER.gguf NEW_RUN_DIR")
-input <- read_cases(args[1])
+if (length(args) != 4L) stop("Usage: Rscript run.R CASES.csv|PLAN_DIR CURRENT.gguf CHALLENGER.gguf NEW_RUN_DIR")
+input <- load_plan(args[1])
 cases <- input$cases
-show_plan(study_plan(cases))
+show_plan(input$plan)
 
 library(relm)
 if (!requireNamespace("jsonlite", quietly = TRUE) ||
     as.character(utils::packageVersion("jsonlite")) != "2.0.0")
   stop("Topic generation requires jsonlite 2.0.0.")
 model_files <- normalizePath(args[2:3], mustWork = TRUE)
-aliases <- c(current = "qwen2.5-0.5b-instruct-q8_0", challenger = "qwen2.5-1.5b-instruct-q4_k_m")
+aliases <- input$aliases
 registry <- read.csv(system.file("models.csv", package = "relm"))
 pins <- registry[match(aliases, registry$alias), ]
 stopifnot(identical(unname(file_hashes(model_files)), pins$sha256),
@@ -25,9 +25,7 @@ schemas <- vapply(seq_len(nrow(cases)), function(i) {
   with_a <- sub("{{doc_a}}", cases$doc_a[i], schema, fixed = TRUE)
   sub("{{doc_b}}", cases$doc_b[i], with_a, fixed = TRUE)
 }, "")
-seed <- 3107L
-generation <- list(chat = TRUE, temperature = 0, top_p = 1, seed = seed,
-                   max_tokens = 96L)
+generation <- input$generation
 prompt <- function(x) {
   paste("Give the two records a short shared topic label. Cite one supporting document ID exactly.",
         paste("Use evidence_ref", x$doc_a, "or", x$doc_b, "for a supported label."),
@@ -44,7 +42,7 @@ build <- list(relm = as.character(packageVersion("relm")), R = R.version.string,
               started = Sys.time(), challenger_left = challenger_left,
               native_sha256 = unname(file_hashes(getLoadedDLLs()[["relm"]][["path"]])),
               input_sha256 = input$hash, cases_sha256 = unname(file_hashes(file.path(out, "cases.csv"))),
-              source_sha256 = file_hashes(c("run.R", "preflight.R", "study.R", "review.R", "label.schema.json")),
+              source_sha256 = input$source_sha256, plan_id = input$id, settings = input$settings,
               models = pins[c("alias", "sha256", "size_bytes")], generation = generation,
               prompts = prompts, schemas = setNames(schemas, cases$case_id), context_length = 512L, backend = "cpu",
               template = "Embedded GGUF with relm's Qwen chat formatter",

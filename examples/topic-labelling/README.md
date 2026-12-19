@@ -14,9 +14,51 @@ The preflight checks the CSV layout, IDs, document lengths and group assignments
 
 The supplied example needs 11 calls and has no held-out groups. With complete judgments the interval requires at least eight independent held-out groups. With 13 groups even unanimous wins give a lower bound of 0.247. At 14 groups that best-case bound reaches 0.274, just above the 0.25 threshold. This is a feasibility limit. Study power also depends on the underlying effect and variation. The script allows descriptive studies and reports missing splits. Invalid inputs stop both the preflight and generation.
 
+## Freeze a custom benchmark before inference
+
+Copy [benchmark.csv](benchmark.csv) and edit its single data row. The original
+file matches the defaults for a direct run with just a cases CSV. For example,
+change `max_calls` to 11 to admit the four example pairs and three controls.
+Lowering it to 10 rejects that plan before any model is opened.
+
+```sh
+mkdir -p notes
+cp benchmark.csv notes/settings.csv
+# Edit notes/settings.csv before continuing.
+Rscript --vanilla preflight.R cases.csv notes/settings.csv notes/plan
+Rscript --vanilla preflight.R notes/plan
+```
+
+Use the header in the supplied order. Enter plain unsigned decimal numbers
+with a period and no percent sign. Integer fields accept digits only.
+
+| Column | Meaning and limits for this recipe |
+| --- | --- |
+| `current`, `challenger` | Use each Qwen alias from the example once. Swap them to reverse the comparison. Supply the GGUFs in the resulting order. |
+| `temperature`, `top_p` | Shared sampling settings. Temperature ranges from 0 (greedy) to 2. Top-p must be above 0 and at most 1. |
+| `seed`, `max_tokens` | Integer seed from 0 to 2147483647 and answer limit from 1 to 511. The formatted prompt and answer must still fit 512 tokens. |
+| `min_gain` | Minimum useful challenger gain from 0 inclusive to 1 exclusive. The lower confidence bound must exceed this value. |
+| `min_valid` | Minimum fraction of structurally admissible answers, greater than 0 and at most 1. |
+| `max_median_seconds` | Positive ceiling on the held-out median call time per arm. This is a decision criterion, not a timeout. |
+| `max_calls` | Integer generation budget from 1 to 131. This includes all primary and development control calls. Separate diagnostic passes are outside the budget. |
+
+Keep the new plan directory private. It contains the input documents.
+The plan SHA-256 covers both CSVs and the recipe scripts and schema. Keep
+the printed ID with your study notes. A changed plan or recipe fails the
+check. Start a new plan for edits. This checksum detects changes to trusted
+local files. It cannot certify independence or previous use of the cases.
+
+When ready for inference, substitute `notes/plan` for `cases.csv` in the
+`run.R` command below. The run freezes the settings in its own protocol.
+Review, Quarto and the analyst viewer use that record. Editing the original
+settings CSV cannot change the results of a completed study. Keep the
+original recipe with every study. For studies made with the preceding
+[fixed-rule recipe](https://github.com/Vadale/R-ebirth/tree/3dbcc086b9e1fdbf2e6a3fd9a6f79c0a22607d9e/examples/topic-labelling),
+use that revision for scoring and replay. A different scorer is rejected.
+
 ## Run the example
 
-From this directory, use R with `tools::sha256sum` and an installed relm with structured generation. Only `run.R` requires jsonlite 2.0.0 to read model responses. Install that version in the R library you use for this example. The scoring script runs with stock R. Set `CURRENT_GGUF` to the registered Qwen2.5 0.5B Instruct Q8_0 and `CHALLENGER_GGUF` to the registered Qwen2.5 1.5B Instruct Q4_K_M. The script checks their SHA-256 values against relm's registry. Each output directory must be new and have an existing parent. The commands below keep local records under the repository's ignored `notes/` directory.
+From this directory, use R with `tools::sha256sum` and an installed relm with structured generation. Only `run.R` requires jsonlite 2.0.0 to read model responses. Install that version in the R library you use for this example. The scoring script runs with stock R. For the default order, set `CURRENT_GGUF` to the registered Qwen2.5 0.5B Instruct Q8_0 and `CHALLENGER_GGUF` to the registered Qwen2.5 1.5B Instruct Q4_K_M. The script checks their SHA-256 values against relm's registry. Each output directory must be new and have an existing parent. The commands below keep local records under the repository's ignored `notes/` directory.
 
 ```sh
 mkdir -p notes
@@ -53,13 +95,13 @@ Open `notes/replay/coordinate-changes.pdf` to see baseline and steered residuals
 
 ## What is measured
 
-The topic study uses CPU inference, one model at a time, with a 512-token context, greedy sampling, seed 3107 and a 96-token answer limit. Cases specify topic memberships up front. To construct your own topics first, see the [topic modelling vignette](../../rebirth/vignettes/topics-without-python.qmd). Record how you collected, preprocessed and grouped your documents when substituting a corpus.
+The default topic study uses CPU inference, one model at a time, with a 512-token context, greedy sampling, seed 3107 and a 96-token answer limit. Cases specify topic memberships up front. To construct your own topics first, see the [topic modelling vignette](../../rebirth/vignettes/topics-without-python.qmd). Record how you collected, preprocessed and grouped your documents when substituting a corpus.
 
 The schema allows either document ID or the empty string. An empty label plus an empty reference requests human review. The report counts a nonempty label with an allowed ID as `cited`. The reviewer checks whether that document actually supports a topic shared by both records. Errors and invalid combinations remain in the denominator. The raw attempts retain partial output bytes when relm returns them. On the supplied mixed case, check whether a label covering only the clock answers the question.
 
 The run directory keeps the exact prompts and schemas, sampling arguments, model pins and actual handle metadata, R/package versions, native library hash, per-call elapsed times and each model's token IDs for the user text. Chat formatting and its special tokens are applied inside relm. These token lists cover the user text only. Keep the GGUFs stable while running. The example verifies their hashes before inference and after use. Actual CPU thread count, full formatted chat token histories and peak process memory are unavailable from these records.
 
-For the first development case, the smaller model also generates a fresh repeat, a zero-coefficient control and a unit-coefficient result. The static direction is constructed from two separate pairs of concrete and vague labels using unit-normalized mean residual differences at layer 12. Its values, raw construction traces and three control outputs are saved. The contrast is exploratory. The construction traces were collected in separate forward passes.
+For the first development case, the current model also generates a fresh repeat, a zero-coefficient control and a unit-coefficient result. The static direction is constructed from two separate pairs of concrete and vague labels using unit-normalized mean residual differences at layer 12. Its values, raw construction traces and three control outputs are saved. The contrast is exploratory. The construction traces were collected in separate forward passes.
 
 ## Rate a pair
 
@@ -185,4 +227,4 @@ Only give the reviewer the blind sheet. The report identifies both models. Inspe
 
 For a real decision, assign whole independent groups to development, validation or untouched held-out evaluation in advance. Use `heldout` for the latter in the CSV. Freeze the cases, scoring script, budget and choice of models before inference. The example accepts at most 64 cases and two primary calls per case. One development case adds three control calls. The supplied data have zero held-out groups and always yield **insufficient evidence**. For additional runs, use a fresh directory and preserve earlier attempts.
 
-The illustrative decision rule gives the challenger +1 for a win, 0 for a tie and −1 for a loss. It averages within groups first. With at least eight independent held-out groups and all their judgments available, it computes a conservative two-sided 95% Hoeffding interval for the mean group score. Switching requires a lower bound above 0.25, at least 90% structurally admissible challenger answers or abstentions, and median challenger call time at most 30 seconds. Retain the current setup when it meets those resource and validity limits and the challenger fails them or its upper bound is at most 0.25. Otherwise the decision is insufficient evidence. These thresholds are example choices. Set thresholds appropriate to your workload before running a new study. CPU timings apply to the measured host.
+The default decision rule gives the challenger +1 for a win, 0 for a tie and −1 for a loss. It averages within groups first. With at least eight independent held-out groups and all their judgments available, it computes a conservative two-sided 95% Hoeffding interval for the mean group score. Switching requires a lower bound above 0.25, at least 90% structurally admissible challenger answers or abstentions, and median challenger call time at most 30 seconds. Retain the current setup when it meets those resource and validity limits and the challenger fails them or its upper bound is at most 0.25. Otherwise the decision is insufficient evidence. The custom profile replaces these three thresholds. The 95% interval, eight-group minimum and blind rating rubric stay fixed. Select settings before running a new study. CPU timings apply to the measured host.

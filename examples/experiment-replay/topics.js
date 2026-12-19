@@ -170,9 +170,12 @@ byId("info").onclick = () => {
   list.replaceChildren();
   const add = (name, value) => list.append(node("dt", null, name), node("dd", null, value));
   add("Study", result.id);
+  add("Plan SHA-256", result.plan_id);
+  add("Generation call budget", result.max_calls);
+  byId("rule").textContent = result.rule;
   if (result.ratings_sha256) add("Rating sheet SHA-256", result.ratings_sha256);
   add("Saved settings", "relm " + result.relm + " · " + result.backend + " · context " + result.context +
-    " · seed " + result.seed + " · temperature " + result.temperature + " · top-p " + result.top_p +
+    " · seed " + result.seed + " · temperature " + Number(result.temperature) + " · top-p " + Number(result.top_p) +
     " · answer limit " + result.limit + " tokens");
   add("Template", result.template);
   add("Native library SHA-256", result.native);

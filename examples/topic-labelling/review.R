@@ -6,10 +6,22 @@ run <- args[1]
 out <- args[2]
 study <- read_study(run)
 protocol <- study$protocol
-scoring_files <- c("study.R", "review.R")
+scoring_files <- c("study.R", "review.R", "preflight.R")
 if (!identical(file_hashes(scoring_files), protocol$source_sha256[scoring_files]))
-  stop("Use the scoring rule frozen before inference.")
+  stop("Use the scoring rule frozen before inference. Open the original recipe revision for this study.")
+source("preflight.R")
 cases <- study$cases
+settings <- protocol$settings
+if (is.null(settings) || is.null(protocol$plan_id)) stop("Missing frozen benchmark settings or plan ID.")
+stopifnot(identical(names(settings), names(benchmark_defaults())),
+          identical(protocol$models$alias, c(settings$current, settings$challenger)),
+          identical(protocol$generation, generation_settings(settings)),
+          length(protocol$plan_id) == 1L, grepl("^[0-9a-f]{64}$", protocol$plan_id))
+plan <- study_plan(cases, settings)
+rule <- paste0("A switch requires a 95% lower bound strictly above ", settings$min_gain,
+               " and an eligible challenger. Eligibility requires at least ", 100 * settings$min_valid,
+               "% admissible answers and a median call time of at most ", settings$max_median_seconds,
+               " seconds.")
 statuses <- c("cited", "review", "invalid_evidence", "error")
 
 # Present both arms in the same format. Keep the original JSON in the analyst's table.
@@ -86,9 +98,10 @@ if (group_count >= 8L && !anyNA(delta[held])) {
   group_means <- tapply(delta[held], cases$group_id[held], mean)
   margin <- sqrt(2 * log(2 / 0.05) / length(group_means))
   interval <- pmax(-1, pmin(1, mean(group_means) + c(-margin, margin)))
-  eligible <- setNames(metrics$fraction >= 0.90 & metrics$median_seconds <= 30, metrics$role)
-  if (eligible["challenger"] && interval[1] > 0.25) decision <- "switch"
-  if (eligible["current"] && (!eligible["challenger"] || interval[2] <= 0.25)) decision <- "retain"
+  eligible <- setNames(metrics$fraction >= settings$min_valid &
+                       metrics$median_seconds <= settings$max_median_seconds, metrics$role)
+  if (eligible["challenger"] && interval[1] > settings$min_gain) decision <- "switch"
+  if (eligible["current"] && (!eligible["challenger"] || interval[2] <= settings$min_gain)) decision <- "retain"
 }
 if (!dir.create(out, showWarnings = FALSE)) stop("Use a new report directory.")
 write.csv(sheet, file.path(out, "blind-review.csv"), row.names = FALSE)
@@ -102,6 +115,7 @@ if (length(args) == 3L) {
 tally <- as.data.frame.matrix(table(attempts$role, factor(attempts$status, levels = statuses)))
 report <- c("# Paired topic labels", "", paste("Decision:", decision),
   paste("Study:", study$id),
+  paste("Plan:", protocol$plan_id), paste("Call budget:", settings$max_calls), rule,
   paste("Current and challenger:", paste(protocol$models$alias, collapse = " vs ")),
   paste("Held-out groups:", group_count),
   paste("Completed held-out ratings:", sum(held & !is.na(delta)), "of", sum(held)),
@@ -118,7 +132,7 @@ if (file.exists(control_path)) {
     if (identical(base$text, x$text)) "equal" else "different"
   }
   report <- c(report, "", paste("Development control on", controls$case_id),
-              paste("- Fresh greedy repeat:", same(controls$runs$repeat_run)),
+              paste("- Fresh repeat:", same(controls$runs$repeat_run)),
               paste("- Zero coefficient:", same(controls$runs$coefficient_0)),
               paste("- Unit coefficient:", same(controls$runs$coefficient_1)))
 }
