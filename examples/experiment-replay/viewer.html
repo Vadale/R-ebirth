@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>The sealed envelope · relm replay</title>
+<style>
+@@STYLE@@
+</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><svg viewBox="0 0 34 32" width="32" height="32" aria-hidden="true">
+    <path d="M3 19V13M10 26V6M17 30V2M24 24V8M31 19V13" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+  </svg>relm</div>
+  <span class="product">Experiment replay</span>
+  <div class="actions">
+    <button id="info"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-5m0-4v1"/></svg>Run details</button>
+    <button id="export" class="solid"><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Export CSV</button>
+  </div>
+</div></header>
+<main class="wrap">
+  <div class="intro">
+    <div><div class="eyebrow"><span class="dot"></span>Offline replay <span> / </span> Qwen2.5 0.5B · Q8_0</div>
+    <h1>The sealed envelope</h1></div>
+    <div class="switches">
+      <fieldset><legend>Prompt</legend><div class="toggle">
+        <button id="direct" aria-pressed="true">Direct</button><button id="explicit" aria-pressed="false">Explicit</button>
+      </div></fieldset>
+      <fieldset><legend>Intervention</legend><div class="toggle">
+        <button id="addition" aria-pressed="true">Steer +1</button><button id="zero" aria-pressed="false">Zero control</button>
+      </div></fieldset>
+    </div>
+  </div>
+  <div class="prompt"><svg viewBox="0 0 24 24"><path d="M4 4h16v12H9l-5 4zM8 8h8m-8 4h5"/></svg><span id="question"></span></div>
+
+  <section class="panel" aria-label="Recorded responses">
+    <div class="stats">
+      <button id="jump" title="Go to the first different sampled token">
+        <svg viewBox="0 0 24 24"><path d="M3 12h4c6 0 4-6 10-6h4m-3-3 3 3-3 3M7 12c6 0 4 6 10 6h4m-3-3 3 3-3 3"/></svg>
+        <span>First difference</span><strong id="diff"></strong>
+      </button>
+      <div><span>Shared prefix</span><strong id="shared"></strong></div>
+      <div><span>Applied coefficient</span><strong id="receipt"></strong></div>
+      <div><span>Zero control</span><strong class="ok">✓ Match</strong></div>
+    </div>
+    <div class="columns" id="responses"></div>
+    <div class="transport">
+      <div class="controls">
+        <button id="prev" title="Previous token" aria-label="Previous token"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <button id="play" class="solid" title="Play replay" aria-label="Play replay"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 4v16l13-8z"/></svg></button>
+        <button id="next" title="Next token" aria-label="Next token"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      </div>
+      <div id="track">
+        <div id="railA" class="rail base"></div><div id="railB" class="rail other"></div>
+        <div id="marker"></div><div id="cursor"></div>
+        <input aria-label="Recorded token position" id="position" type="range" min="1" value="1">
+      </div>
+      <output for="position" id="counter"></output>
+    </div>
+    <div class="status" aria-live="polite"><span id="history"></span><span id="source"></span></div>
+  </section>
+  <div class="snapshot"><h2>First-state snapshot</h2><span id="site"></span></div>
+  <div class="charts">
+    <section class="panel chart">
+      <h3>Next-token probabilities</h3>
+      <p>Top five before sampling, paired by ID. A dash means unreported.</p>
+      <div class="legend"><span class="base">Baseline</span><span class="other" id="legend"></span></div>
+      <div id="prob"></div>
+    </section>
+    <section class="panel chart">
+      <div class="chart-head"><h3>Residual change</h3>
+        <select id="sort" aria-label="Order residual coordinates">
+          <option value="absolute">Largest shifts</option>
+          <option value="positive">Most positive</option>
+          <option value="negative">Most negative</option>
+        </select>
+      </div>
+      <p id="measure"></p>
+      <div id="residual"></div>
+      <div id="values"></div>
+    </section>
+  </div>
+  <footer><strong>Recorded finding</strong> · All six responses named a city without supporting evidence.
+  The intervention changed the answers without improving accuracy on this example.<br>
+  relm 0.4.0 · CPU · 12 Oct 2026 · Two formulations of one question</footer>
+</main>
+<dialog id="details" aria-labelledby="detailsTitle">
+  <form method="dialog"><button class="close" aria-label="Close details">×</button></form>
+  <h2 id="detailsTitle">Run details</h2>
+  <p>Replay of a saved experiment. No model is running. Stepping through sampled IDs moves the cursor over the final text.</p>
+  <dl id="settings"></dl>
+  <p>The direction was fixed before generation. The timeline records what the worker applied. The charts use only the aligned first state, even as the cursor moves.</p>
+</dialog>
+<dialog id="download" aria-labelledby="exportTitle">
+  <form method="dialog"><button class="close" aria-label="Close export">×</button></form>
+  <h2 id="exportTitle">Export CSV</h2>
+  <p id="selection"></p>
+  <label for="dataset">Table</label>
+  <select id="dataset">
+    <option value="timeline">Sampled IDs and worker timeline</option>
+    <option value="probabilities">First-state token probabilities</option>
+    <option value="residuals">First-state residuals · all 896 coordinates</option>
+  </select>
+  <p>Only the selected pair is included. No raw text or file paths. Empty fields represent unavailable measurements.</p>
+  <button class="solid" id="save">Download CSV</button>
+</dialog>
+<noscript>Enable JavaScript locally to explore this recording.</noscript>
+@@DATA@@
+<script>
+@@SCRIPT@@
+</script>
+</body>
+</html>
