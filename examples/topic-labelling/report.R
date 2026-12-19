@@ -1,9 +1,6 @@
 # Run from the example directory with the same arguments as review.R.
-# Keep the frozen scorer byte-identical for existing studies. Reuse its
-# validated in-memory decisions and attempts, never edited CSV exports.
+# Use the study's verified scoring rule, settings and in-memory attempts.
 source("review.R")
-source("preflight.R")
-plan <- study_plan(cases)
 stopifnot(plan$groups == group_count, all(attempts$status %in% statuses),
           all(is.finite(attempts$seconds)), all(attempts$seconds >= 0))
 
@@ -37,6 +34,8 @@ models$quantization <- vapply(c("current", "challenger"), function(role) {
 }, "")
 s <- list(id = study$id, decision = decision, groups = group_count, completed = sum(!is.na(delta[held])),
           estimate = if (anyNA(interval)) NA_real_ else mean(group_means), interval = interval,
+          plan_id = protocol$plan_id, rule = rule,
+          limits = settings[c("min_gain", "min_valid", "max_median_seconds", "max_calls")],
           outcomes = outcomes, metrics = metrics, performance = performance, controls = control_table,
           coverage = plan$coverage, reachable = plan$reachable, models = models,
           settings = protocol[c("R", "relm", "jsonlite", "backend", "context_length", "template",

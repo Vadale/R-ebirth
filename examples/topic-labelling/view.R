@@ -67,6 +67,8 @@ rating_type <- if (!nzchar(rating_hash)) "none" else if (Sys.getenv("RELM_SIMULA
 } else "imported"
 result <- data.frame(id = s$id, decision = s$decision, groups = s$groups, scored = s$completed,
                      held = sum(held), estimate = s$estimate, lower = s$interval[1], upper = s$interval[2],
+                     rule = s$rule, plan_id = s$plan_id,
+                     max_calls = s$limits$max_calls,
                      ratings = rating_type, ratings_sha256 = rating_hash, s$outcomes,
                      relm = cfg$relm, backend = cfg$backend,
                      context = cfg$context_length, template = cfg$template, native = cfg$native_sha256,

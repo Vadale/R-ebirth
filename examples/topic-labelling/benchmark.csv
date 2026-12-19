@@ -1,0 +1,2 @@
+current,challenger,temperature,top_p,seed,max_tokens,min_gain,min_valid,max_median_seconds,max_calls
+qwen2.5-0.5b-instruct-q8_0,qwen2.5-1.5b-instruct-q4_k_m,0,1,3107,96,0.25,0.90,30,131

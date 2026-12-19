@@ -71,17 +71,17 @@ if (!is.na(s$estimate)) {
   par(mar = c(3, 1, 1.6, 1), family = "sans")
   plot(NA, xlim = c(-1, 1), ylim = c(0, 1), axes = FALSE, xlab = "", ylab = "")
   axis(1, at = seq(-1, 1, 0.25), col = "#b9c9d1", col.axis = "#30445a")
-  abline(v = 0.25, col = "#ab461e", lty = 2)
-  text(0.25, 0.88, "Switch threshold", pos = 4, col = "#ab461e", cex = 0.85)
+  gain <- s$limits$min_gain
+  abline(v = gain, col = "#ab461e", lty = 2)
+  text(gain, 0.88, "Switch threshold", pos = if (gain > 0.5) 2 else 4, col = "#ab461e", cex = 0.85)
   segments(s$interval[1], 0.4, s$interval[2], 0.4, col = "#117567", lwd = 4)
   points(s$estimate, 0.4, pch = 19, cex = 1.5, col = "#193755")
 }
 ```
 
-A switch requires a lower bound strictly above 0.25 and an eligible challenger.
-Eligibility requires at least 90% admissible answers and a median call time of at most 30 seconds.
+`r s$rule`
 With sufficient complete data, retain an eligible current setup if the challenger fails eligibility
-or the upper bound is at most 0.25. Otherwise the result is inconclusive.
+or the upper bound is at most `r s$limits$min_gain`. Otherwise the result is inconclusive.
 
 ```{r}
 show_table(s$metrics, c("Held-out arm", "Calls", "Admissible", "Fraction", "Median (s)"))
@@ -126,6 +126,8 @@ if (!is.null(s$controls)) show_table(s$controls, c("Condition", "Status", "Secon
 ```
 
 ## Reproduction record
+
+`r paste("Plan", s$plan_id, "· Generation call budget", s$limits$max_calls)`
 
 This report replays stored measurements. Actual CPU thread count, peak memory and the full chat token stream were unavailable. Timings apply to the original host.
 

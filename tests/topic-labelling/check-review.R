@@ -1,6 +1,7 @@
 # Model-free regression checks for the topic example. Run from the repository root.
 setwd("examples/topic-labelling")
 source("study.R")
+source("preflight.R")
 root <- tempfile("paired-")
 run <- file.path(root, "study")
 stopifnot(dir.create(root), dir.create(run))
@@ -9,10 +10,12 @@ cases <- data.frame(case_id = paste0("c", 1:40), group_id = paste0("g", 1:40),
                     doc_b = paste0("B", 1:40), text_b = paste("Second record", 1:40))
 write.csv(cases, file.path(run, "cases.csv"), row.names = FALSE)
 flip <- rep(c(TRUE, FALSE), 20)
-protocol <- list(prompts = setNames(rep("prompt", 40), cases$case_id),
-                 models = data.frame(alias = c("original", "alternative")),
+input <- load_plan(file.path(run, "cases.csv"))
+protocol <- list(settings = input$settings, plan_id = input$id, generation = input$generation,
+                 prompts = setNames(rep("prompt", 40), cases$case_id),
+                 models = data.frame(alias = unname(input$aliases)),
                  cases_sha256 = unname(tools::sha256sum(file.path(run, "cases.csv"))),
-                 source_sha256 = tools::sha256sum(c("study.R", "review.R")),
+                 source_sha256 = input$source_sha256,
                  challenger_left = flip)
 saveRDS(protocol, file.path(run, "protocol.rds"))
 for (role in c("current", "challenger")) {
@@ -90,6 +93,7 @@ saveRDS(original, arm)
 cases$group_id <- "one"
 write.csv(cases, file.path(run, "cases.csv"), row.names = FALSE)
 protocol$cases_sha256 <- unname(tools::sha256sum(file.path(run, "cases.csv")))
+protocol$plan_id <- load_plan(file.path(run, "cases.csv"))$id
 saveRDS(protocol, file.path(run, "protocol.rds"))
 seal()
 one_group <- read_sheet(score(decision = "insufficient evidence"))
