@@ -65,7 +65,43 @@ For the first development case, the smaller model also generates a fresh repeat,
 
 The analyst keeps the run directory and the answer key. Each run draws its own left/right assignment before inference. The study ID binds the sheet to the frozen protocol, cases, both models' records, answers and controls. The readers reject incomplete runs or files that have changed since completion. Use the original scoring files for each run.
 
-Give the reviewer only `notes/review/blind-review.csv`. Import the columns as text. For each pair, read both records and mark `left`, `right`, `tie` or `insufficient` in the `choice` column. Prefer the specific shared label supported by the cited document. On unrelated records prefer a justified abstention. Equal quality earns a tie. Use insufficient when the material does not support a judgment. Identical answers can receive a tie or insufficient evidence. Only a cited answer or an abstention can win. Leave the other columns intact. Save the rated sheet under a new name and score it with the following command.
+### Review offline in a browser
+
+The analyst keeps the run directory, report and assignment key private. Give the
+reviewer the original `notes/review/blind-review.csv` and a trusted copy of
+[blind-review.html](blind-review.html). The sheet contains the source documents
+and answers. Check that sharing them is permitted and that their content and
+identifiers do not disclose the assignments.
+
+1. Open the saved HTML file directly in a modern browser with JavaScript enabled.
+   The four practice cases are fictional. Their choices cannot be exported.
+2. Select **Open CSV** and choose the sheet. A is the left answer and B is the
+   right answer for that case. The page preserves the original random order.
+   Compare each answer with both documents and check the cited source.
+3. Choose A, B, **Tie** or **Insufficient evidence**. Prefer the most specific
+   shared label supported by its source. For unrelated documents, prefer a
+   justified abstention. Identical answers cannot win against one another.
+   Failed or invalid answers cannot win. A tie means equal quality. Insufficient
+   evidence counts as reviewed but has no numeric score.
+4. Use **Clear choice** to leave a case open. **Next unrated** skips reviewed
+   cases. **Export CSV** downloads every row, including unfinished ones. Check
+   the download before closing. Reopen a partial export to resume at the first
+   unrated case. Return the final CSV only to the analyst.
+
+The page has no server, model, automatic storage or network requests. It accepts
+the quoted UTF-8 CSV produced by this recipe or its own exports, up to 64 cases
+and 1 MiB including space for all choices. Keep the CSV as text. Spreadsheet
+software can change identifiers or
+interpret document text as formulas. The browser checks the sheet layout and
+choices. The analyst's original `review.R` checks the returned contents against
+the frozen study and computes the scores.
+
+### Score the returned CSV
+
+The manual CSV workflow also works. Import all columns as text and edit only
+`choice` using `left`, `right`, `tie`, `insufficient` or an empty field. Save a
+separate file. For either workflow, replace `notes/rated.csv` with that file's
+path in the following command.
 
 ```sh
 Rscript review.R notes/study notes/scored notes/rated.csv

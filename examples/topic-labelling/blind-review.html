@@ -1,0 +1,408 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Blind topic review · relm</title>
+<style>
+* { box-sizing: border-box }
+:root {
+  --ink: #172936; --muted: #516677; --teal: #08756c; --tint: #e2f4ef;
+  --line: #d7e1e6; --paper: #fff; --wash: #f4f7f8;
+  color: var(--ink); background: var(--wash); font: 15px/1.5 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+body, h1, h2, p { margin: 0 }
+button, select { font: inherit; font-size: 14px; font-weight: 600; color: inherit; cursor: pointer;
+  background: white; border: 1px solid var(--line); border-radius: 9px; padding: 9px 15px }
+button, .bar, .brand, .tools, .heading, .progress div, .section-head, nav, .note, .eyebrow {
+  display: flex; align-items: center; gap: 9px;
+}
+button { justify-content: center }
+button:hover:not(:disabled), select:hover { border-color: #83b9b2; background: #f7fffd }
+button:disabled { opacity: .53; cursor: default }
+:focus-visible { outline: 3px solid #347cf2; outline-offset: 3px }
+svg { flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round }
+button svg, .note svg { width: 18px; height: 18px }
+.solid { color: white; background: var(--ink); border-color: var(--ink) }
+.solid:hover:not(:disabled) { background: #304956; border-color: #304956 }
+.wrap { width: min(940px, 92%); margin: auto }
+header { background: white; border-bottom: 1px solid var(--line) }
+.bar { min-height: 72px; gap: 20px }
+.brand { font-size: 25px; letter-spacing: -1px; font-weight: 760 }
+.brand svg { color: var(--teal) }
+.product { border-left: 1px solid var(--line); padding-left: 19px; color: var(--muted); font-weight: 530 }
+.tools { margin-left: auto }
+#help { border: 0; padding: 9px; color: var(--muted) }
+#help svg { width: 22px; height: 22px }
+.heading, .progress div, .section-head { justify-content: space-between }
+.heading { flex-wrap: wrap; margin: 36px 0 22px; align-items: flex-end; gap: 18px }
+.eyebrow { font-size: 12px; color: var(--muted); font-weight: 670; text-transform: uppercase; letter-spacing: 1px }
+#mode { padding: 4px 10px; border-radius: 6px; background: var(--tint); color: var(--teal) }
+h1 { margin-top: 9px; font-size: clamp(26px, 3.9vw, 34px); letter-spacing: -1.3px; line-height: 1.2 }
+h2 { font-size: 19px; letter-spacing: -.5px; font-weight: 650 }
+.progress { width: 202px; margin-bottom: 5px; font-size: 13px; color: var(--muted) }
+.progress strong { color: var(--ink) }
+progress { display: block; width: 100%; height: 7px; accent-color: var(--teal); margin-top: 8px;
+  border-radius: 4px; background: #dce5e9; border: 0; overflow: hidden }
+progress::-webkit-progress-bar { background: #dce5e9 }
+progress::-webkit-progress-value { background: var(--teal) }
+.documents, .answer, dialog { border-radius: 15px; border: 1px solid var(--line); background: white;
+  box-shadow: 0 3px 8px #112c4105 }
+.documents { padding: 0 24px }
+.documents > div { display: flex; align-items: baseline; padding: 21px 0; gap: 20px }
+.documents > div + div { border-top: 1px solid var(--line) }
+.documents strong { background: #eef2f6; color: #435b72; font: 650 13px/1.5 ui-monospace, monospace;
+  border-radius: 6px; padding: 4px 9px; min-width: 56px; max-width: 24%; text-align: center; overflow-wrap: anywhere }
+.documents p, .label { font-size: 17px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0 }
+.section-head { margin: 24px 0 10px }
+.link { background: transparent; padding: 7px 4px; border: 0; color: var(--teal); font-size: 13px }
+.link:hover:not(:disabled) { text-decoration: underline; background: transparent }
+.choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px }
+.answer { align-items: flex-start; flex-direction: column; padding: 20px 22px; text-align: left; gap: 6px }
+.letter { background: #eef2f6; border-radius: 8px; width: 30px; line-height: 30px; text-align: center }
+.label { font-size: 20px; letter-spacing: -.4px; font-weight: 650; max-width: 100% }
+.ref { font-size: 13px; font-weight: 500; color: var(--muted); margin-top: auto; overflow-wrap: anywhere; max-width: 100% }
+.alternative { padding: 13px 10px; border-radius: 12px }
+.alternative svg { color: var(--muted) }
+.choices button { position: relative }
+.choices button[aria-pressed=true] { border-color: var(--teal); box-shadow: inset 0 0 0 1px var(--teal); background: #f0fbf7 }
+.choices button[aria-pressed=true] .letter { background: var(--teal); color: white }
+.answer[aria-pressed=true]::after { content: "✓"; position: absolute; right: 20px; top: 17px; font-size: 21px; color: var(--teal) }
+.alternative[aria-pressed=true]::before { content: "✓"; color: var(--teal) }
+.alternative[aria-pressed=true] svg { display: none }
+.answer:disabled { opacity: 1; background: #edf2f4; color: var(--muted) }
+#guide, .note { color: var(--muted); font-size: 13px }
+#guide { margin: 14px 0 22px }
+nav { border-top: 1px solid var(--line); padding-top: 20px; gap: 14px }
+#jump { max-width: 45%; font-size: 13px; font-weight: 540 }
+#next { min-width: 105px }
+#unrated { margin-left: auto }
+.note { margin: 27px 0; justify-content: center }
+.note svg { color: var(--teal) }
+#error { margin-top: 18px; padding: 12px 16px; border-radius: 8px; background: #ffece7; color: #843820 }
+dialog { width: min(460px,94%); color: var(--ink); padding: 25px }
+dialog::backdrop { background: #0e23365e }
+.close { float: right; font-size: 21px; padding: 0 9px }
+dialog p { margin-top: 15px; font-size: 14px; color: var(--muted) }
+@media (max-width: 760px) {
+  .product { display: none }
+  .heading { margin: 22px 0 13px }
+  .progress { width: 100% }
+  .bar, nav { gap: 7px; flex-wrap: wrap }
+  .documents { padding: 0 15px }
+  .documents > div { gap: 10px; padding: 15px 0 }
+  .documents p { font-size: 15px }
+  .section-head { margin: 15px 0 7px }
+  .choices { gap: 9px }
+  .answer { padding: 14px }
+  .label { font-size: 17px }
+}
+@media (max-width: 570px) {
+  .bar { min-height: 60px }
+  .brand { font-size: 21px; gap: 4px }
+  .brand svg { width: 23px }
+  .tools { gap: 5px }
+  .tools button, nav button { font-size: 12px; padding: 10px 8px }
+  .tools button:not(#help) svg { display: none }
+  #help { padding: 6px 4px }
+  .choices { grid-template-columns: 1fr }
+  .answer { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1px 12px; padding-right: 35px }
+  .letter { grid-row: span 2; align-self: center }
+  .answer[aria-pressed=true]::after { right: 12px }
+  .alternative { padding: 10px }
+  nav { padding-top: 13px; justify-content: space-between }
+  #jump { order: -1; width: 100%; max-width: none; margin-bottom: 5px }
+  #next { min-width: auto }
+  #unrated { margin: 0 }
+  .note { margin: 17px 0 }
+}
+</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><svg viewBox="0 0 34 32" width="31" height="31" aria-hidden="true">
+    <path d="M3 19V13M10 26V6M17 30V2M24 24V8M31 19V13" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+  </svg>relm</div>
+  <span class="product">Blind topic review</span>
+  <div class="tools">
+    <button id="help" aria-label="How to review" title="How to review"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3c-1 .4-1 1-1 2m0 2v.1"/></svg></button>
+    <input id="file" type="file" accept=".csv,text/csv" hidden>
+    <button id="open"><svg viewBox="0 0 24 24"><path d="M3 18V5h7l2 3h8v3M3 19l3-8h16l-3 8z"/></svg>Open CSV</button>
+    <button id="save" class="solid" disabled><svg viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Export CSV</button>
+  </div>
+</div></header>
+<main class="wrap">
+  <noscript>Enable JavaScript locally to review a sheet.</noscript>
+  <div id="error" role="alert" hidden></div>
+  <div class="heading">
+    <div>
+      <div class="eyebrow"><span id="mode">Practice</span><span id="counter" tabindex="-1"></span></div>
+      <h1>Which label fits both documents?</h1>
+    </div>
+    <div class="progress" aria-live="polite">
+      <div><strong id="count"></strong><span id="percent"></span></div>
+      <progress id="progress" aria-label="Cases reviewed"></progress>
+    </div>
+  </div>
+  <div class="documents">
+    <div><strong id="docA"></strong><p id="textA" dir="auto"></p></div>
+    <div><strong id="docB"></strong><p id="textB" dir="auto"></p></div>
+  </div>
+  <div class="section-head">
+    <h2>Choose one answer</h2>
+    <button id="clear" class="link">Clear choice</button>
+  </div>
+  <div role="group" aria-label="Your judgment" class="choices">
+    <button id="left" class="answer" aria-pressed="false">
+      <span class="letter">A</span><span class="label" dir="auto"></span><span class="ref"></span>
+    </button>
+    <button id="right" class="answer" aria-pressed="false">
+      <span class="letter">B</span><span class="label" dir="auto"></span><span class="ref"></span>
+    </button>
+    <button id="tie" class="alternative" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></svg>Tie
+    </button>
+    <button id="insufficient" class="alternative" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>Insufficient evidence
+    </button>
+  </div>
+  <p id="guide"></p>
+  <nav aria-label="Review cases">
+    <button id="prev" aria-label="Previous case"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Previous</button>
+    <select id="jump" aria-label="Jump to case"></select>
+    <button id="unrated" class="link">Next unrated</button>
+    <button id="next" class="solid" aria-label="Next case">Next<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  </nav>
+  <div class="note"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>
+    <span id="status" role="status"></span>
+  </div>
+</main>
+<dialog id="instructions" aria-labelledby="helpTitle">
+  <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+  <h2 id="helpTitle">How to review</h2>
+  <p>Open the analyst’s <strong>blind-review.csv</strong> or a previous export. This page reads the file on this device. Practice examples are fictional and cannot be exported.</p>
+  <p>Choose the most specific shared topic supported by its cited document. If the documents are unrelated, prefer a justified abstention. A and B follow the sheet’s order for this case.</p>
+  <p>Choose <strong>Tie</strong> for equal quality or <strong>Insufficient evidence</strong> when you cannot judge. Both count as reviewed. Clear a choice to leave it open.</p>
+  <p>Export partial progress before closing. Reopen that CSV to continue. Only share the final file with the analyst. It contains all documents and answers.</p>
+</dialog>
+<script>
+"use strict";
+
+const fields = ["study_id", "case_id", "group_id", "split", "doc_a", "text_a",
+  "doc_b", "text_b", "left", "right", "choice"];
+const abstain = "[abstention]";
+const failed = ["[invalid label or citation]", "[unavailable answer]"];
+
+function canChoose(row, choice) {
+  if (choice === "left" || choice === "right") {
+    return row.left !== row.right && !failed.includes(row[choice]);
+  }
+  return ["tie", "insufficient", ""].includes(choice);
+}
+
+// review.R writes all eleven columns as quoted strings. Parse only that dialect.
+// Preserve the original cells, including quoted newlines and escaped label text.
+function readSheet(csv) {
+  const cell = /"((?:[^"]|"")*)"(,|\r?\n|$)/y;
+  const rows = [];
+  let values = [];
+  if (csv.includes("\0")) throw Error("Unexpected null character in CSV.");
+  while (cell.lastIndex < csv.length) {
+    const match = cell.exec(csv);
+    if (!match) throw Error("Expected the original quoted CSV from review.R.");
+    values.push(match[1].replaceAll('""', '"'));
+    if (match[2] === ",") {
+      if (values.length >= fields.length || cell.lastIndex === csv.length) throw Error("Invalid CSV row.");
+      continue;
+    }
+    if (values.length !== fields.length) throw Error("Unexpected number of CSV columns.");
+    if (!rows.length) {
+      if (!fields.every((field, i) => field === values[i])) throw Error("Expected blind-review.csv columns.");
+    }
+    rows.push(values);
+    if (rows.length > 65) throw Error("The sheet exceeds the 64-case limit.");
+    values = [];
+  }
+  if (rows.length < 2) throw Error("No cases in this sheet.");
+  const cases = rows.slice(1).map(cells => Object.fromEntries(fields.map((key, i) => [key, cells[i]])));
+  const ids = new Set();
+  for (const row of cases) {
+    if (!/^run_[a-f0-9]{64}$/.test(row.study_id) || row.study_id !== cases[0].study_id)
+      throw Error("Expected a single study.");
+    if (ids.has(row.case_id) || ![row.case_id, row.doc_a, row.doc_b].every(id => /^[A-Za-z0-9_-]{1,24}$/.test(id)) ||
+        row.doc_a === row.doc_b || !row.group_id || !row.text_a.trim() || !row.text_b.trim() ||
+        !["development", "validation", "heldout"].includes(row.split))
+      throw Error("Check case identifiers, documents and split.");
+    ids.add(row.case_id);
+    for (const value of [row.left, row.right]) {
+      if (value === abstain || failed.includes(value)) continue;
+      const label = parseLabel(value);
+      if (!label || ![row.doc_a, row.doc_b].includes(label[2]))
+        throw Error("Unknown label format or source.");
+    }
+    if (!canChoose(row, row.choice)) throw Error("Invalid choice for this pair.");
+  }
+  return cases;
+}
+
+function parseLabel(value) {
+  return /^Label: "((?:[^"\\]|\\.)+)" \| Source: ([A-Za-z0-9_-]{1,24})$/.exec(value);
+}
+
+function writeSheet(rows) {
+  const quote = value => '"' + value.replaceAll('"', '""') + '"';
+  const lines = [fields.map(quote).join(",")];
+  for (const row of rows) {
+    if (!canChoose(row, row.choice)) throw Error("Invalid choice for this pair.");
+    lines.push(fields.map(key => quote(row[key])).join(","));
+  }
+  return lines.join("\n") + "\n";
+}
+</script>
+<script>
+"use strict";
+
+const byId = id => document.getElementById(id);
+const practice = [
+  { doc_a: "T01", text_a: "The last train to the coast now leaves an hour later on Fridays.",
+    doc_b: "T02", text_b: "The new railway timetable adds two late departures at weekends.",
+    left: 'Label: "Evening train schedules" | Source: T01', right: 'Label: "Public transport" | Source: T02' },
+  { doc_a: "S01", text_a: "Orchestra auditions start at noon.",
+    doc_b: "S02", text_b: "Overnight frost damaged the orchard.",
+    left: abstain, right: 'Label: "Orchard management" | Source: S02' },
+  { doc_a: "W01", text_a: "The reservoir is nearly empty.",
+    doc_b: "W02", text_b: "The reservoir level fell again last week.",
+    left: 'Label: "Low water levels" | Source: W02', right: 'Label: "Low water levels" | Source: W02' },
+  { doc_a: "R01", text_a: "The park was closed for repairs.",
+    doc_b: "R02", text_b: "Repairs to the park fence are almost finished.",
+    left: failed[1], right: 'Label: "Park repairs" | Source: R02' }
+];
+let rows = practice.map(row => ({ ...row, choice: "" }));
+let position = 0;
+let dirty = false;
+const choices = ["left", "right", "tie", "insufficient"];
+const jump = byId("jump");
+const file = byId("file");
+const isPractice = () => !rows[0].study_id;
+const reviewed = () => rows.filter(row => row.choice).length;
+
+function showAnswer(side, row) {
+  const button = byId(side);
+  const label = parseLabel(row[side]);
+  const abstained = row[side] === abstain;
+  button.disabled = !canChoose(row, side);
+  button.querySelector(".label").textContent = label ? label[1].replace(/\\"/g, '"') :
+    abstained ? "Abstain" : row[side] === failed[0] ? "Invalid label or citation" : "Answer unavailable";
+  button.querySelector(".ref").textContent = label ? "Source · " + label[2] :
+    abstained ? "Request human review" : "Ineligible for preference";
+}
+
+function render() {
+  const row = rows[position];
+  const count = reviewed();
+  byId("mode").textContent = isPractice() ? "Practice" : "Study " + row.study_id.slice(4, 12);
+  byId("counter").textContent = "Case " + (position + 1) + " of " + rows.length;
+  byId("count").textContent = count + " of " + rows.length + " reviewed";
+  byId("percent").textContent = Math.round(count / rows.length * 100) + "%";
+  byId("progress").max = rows.length;
+  byId("progress").value = count;
+  byId("docA").textContent = row.doc_a;
+  byId("textA").textContent = row.text_a;
+  byId("docB").textContent = row.doc_b;
+  byId("textB").textContent = row.text_b;
+  showAnswer("left", row);
+  showAnswer("right", row);
+  for (const id of choices) byId(id).setAttribute("aria-pressed", String(row.choice === id));
+  byId("guide").textContent = row.left === row.right ?
+    "Identical answers. Choose Tie or Insufficient evidence." :
+    "Prefer a specific shared topic supported by its source. For unrelated documents, prefer a justified abstention.";
+  byId("clear").disabled = !row.choice;
+  byId("prev").disabled = position === 0;
+  byId("next").disabled = position === rows.length - 1;
+  byId("unrated").disabled = count === rows.length;
+  byId("save").disabled = isPractice();
+  jump.replaceChildren(...rows.map((entry, i) => new Option(
+    "Case " + (i + 1) + (entry.choice ? " · Reviewed" : " · Unrated"), i)));
+  jump.value = String(position);
+  byId("status").textContent = isPractice() ?
+    "Practice only. Open a blind-review.csv to rate a study. Files stay on this device." :
+    count === rows.length ? "Review complete. Export CSV to return your choices to the analyst." :
+    "Your choices stay in this tab. Export CSV to save progress and reopen it later.";
+}
+
+function go(index) {
+  position = index;
+  render();
+  byId("counter").focus();
+}
+
+function rate(choice) {
+  const row = rows[position];
+  if (!canChoose(row, choice) || row.choice === choice) return;
+  row.choice = choice;
+  dirty = !isPractice();
+  render();
+}
+
+for (const id of choices) byId(id).onclick = () => rate(id);
+byId("clear").onclick = () => rate("");
+byId("prev").onclick = () => go(position - 1);
+byId("next").onclick = () => go(position + 1);
+jump.onchange = () => go(Number(jump.value));
+byId("unrated").onclick = () => {
+  const next = rows.findIndex((row, i) => i > position && !row.choice);
+  go(next < 0 ? rows.findIndex(row => !row.choice) : next);
+};
+byId("help").onclick = () => byId("instructions").showModal();
+
+byId("open").onclick = () => file.click();
+file.onchange = async () => {
+  const selected = file.files[0];
+  if (!selected) return;
+  file.value = "";
+  byId("open").disabled = true;
+  const error = byId("error");
+  error.hidden = true;
+  try {
+    const limit = 1024 * 1024;
+    if (selected.size > limit) throw Error("The CSV is larger than 1 MiB.");
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    const incoming = readSheet(decoder.decode(await selected.arrayBuffer()));
+    // Reserve room for the longest choice so every download can be reopened.
+    const filled = incoming.map(row => ({ ...row, choice: "insufficient" }));
+    if (new Blob([writeSheet(filled)]).size > limit) throw Error("The rated CSV could exceed 1 MiB.");
+    if (dirty && !confirm("Replace unexported choices? Cancel to keep reviewing this sheet.")) return;
+    rows = incoming;
+    dirty = false;
+    go(Math.max(0, rows.findIndex(row => !row.choice)));
+  } catch (problem) {
+    error.textContent = "Could not open sheet. " + problem.message;
+    error.hidden = false;
+  } finally {
+    byId("open").disabled = false;
+  }
+};
+
+byId("save").onclick = () => {
+  if (isPractice()) return;
+  const link = document.createElement("a");
+  link.download = "ratings-" + rows[0].study_id.slice(4, 12) + "-" + reviewed() + "of" + rows.length + ".csv";
+  link.href = URL.createObjectURL(new Blob([writeSheet(rows)], { type: "text/csv;charset=utf-8" }));
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+  dirty = false;
+  byId("status").textContent = "Download requested. Check your file before closing. Reopen it to resume.";
+};
+
+window.addEventListener("beforeunload", event => {
+  if (dirty) {
+    event.preventDefault();
+    event.returnValue = true;
+  }
+});
+render();
+</script>
+</body>
+</html>

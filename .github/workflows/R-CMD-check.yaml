@@ -115,6 +115,10 @@ jobs:
         if: matrix.config.os == 'ubuntu-24.04' && matrix.config.r == 'release' && steps.scope.outputs.full_checks != 'false'
         run: Rscript --vanilla tests/topic-labelling/check-review.R
 
+      - name: Blind topic interface (base R and Node, no models)
+        if: matrix.config.os == 'ubuntu-24.04' && matrix.config.r == 'release' && steps.scope.outputs.full_checks != 'false'
+        run: Rscript --vanilla tests/topic-labelling/check-blind.R
+
       - name: Layer and model comparison (base R, no models)
         if: matrix.config.os == 'ubuntu-24.04' && matrix.config.r == 'release' && steps.scope.outputs.full_checks != 'false'
         run: Rscript --vanilla tests/topic-labelling/check-diagnostics.R
