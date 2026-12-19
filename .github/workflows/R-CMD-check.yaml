@@ -101,6 +101,12 @@ jobs:
         if: steps.scope.outputs.full_checks != 'false'
         run: Rscript --vanilla tests/research-workflow/test-preflight.R
 
+      - name: Offline experiment replay (base R, no models)
+        if: matrix.config.os == 'ubuntu-24.04' && matrix.config.r == 'release' && steps.scope.outputs.full_checks != 'false'
+        run: |
+          node --check examples/experiment-replay/viewer.js
+          Rscript --vanilla tests/experiment-replay/check.R
+
       - name: Chat history design (base R, no models)
         if: matrix.config.os == 'ubuntu-24.04' && matrix.config.r == 'release' && steps.scope.outputs.full_checks != 'false'
         run: Rscript --vanilla tests/chat-history/check-history.R

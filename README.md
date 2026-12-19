@@ -82,6 +82,7 @@ real-world accuracy benchmark. Valid JSON alone does not establish a correct amo
 | How do I capture activations and compare an intervention? | [Research walkthrough](examples/research-workflow/README.md) and [API guide](docs/research-guide.md) |
 | How do I turn documents into embeddings or topic maps? | [Topics without Python](rebirth/vignettes/topics-without-python.qmd) |
 | How do I compare two models' labels for my topics? | [Paired labels and blinded review](examples/topic-labelling/README.md) |
+| How can I replay an intervention without a model? | [Offline experiment viewer](examples/experiment-replay/README.md) |
 | How do I watch generation? | [Token streaming](rebirth/vignettes/token-streaming.qmd) and [recorded demonstrations](docs/animated-research.md) |
 | How do I process larger batches or resume a stopped run? | [Batch application](examples/funding-extraction/README.md) and [local service](examples/funding-service/README.md) |
 | Which model, backend and research operations are supported? | [Support matrix](docs/supported-workflow.md), [model guide](docs/models.md) and [validation limits](docs/validation-status.md) |
