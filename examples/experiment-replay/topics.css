@@ -1,0 +1,84 @@
+[hidden] { display: none !important }
+.stamp, .section-title, .model, .key, .toolbar, .filters, .navigator, .paging, #documents > div,
+.arm-head, #judgment { display: flex; align-items: center; gap: 12px }
+.stamp, #coverage, #interval, #outcomes, .section-title span, .counts, .key, #group, #counter,
+.arm-head, .ref, #judgment, .extra p, #controlRows span { font-size: 13px; color: var(--muted) }
+#ratingType { color: #885310; background: #fff0d9; padding: 5px 10px; font-weight: 630; border-radius: 6px }
+#study, #counter, .level { font-family: ui-monospace, monospace }
+.intro { margin-bottom: 20px }
+.overview { display: grid; grid-template-columns: 2fr 3fr; gap: 18px }
+.overview .panel, .extra { padding: 21px 24px; min-width: 0 }
+.decision { display: flex; flex-direction: column; justify-content: center }
+#decision { margin: 9px 0 4px; font-size: 26px; letter-spacing: -.9px }
+#interval { margin: 4px 0 18px }
+#outcomes { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap;
+  border-top: 1px solid var(--line); padding-top: 14px; font-size: 12px }
+#outcomes strong { display: block; font-size: 20px; color: var(--ink) }
+.section-title, .toolbar { justify-content: space-between; flex-wrap: wrap }
+.current { --tone: var(--teal) }
+.challenger { --tone: var(--iris) }
+.model { margin: 12px 0 4px; font-size: 13px; flex-wrap: wrap; gap: 3px 10px }
+.model strong, .arm-head strong, #profiles strong { color: var(--tone) }
+.model b, .time, #judgment span, .paging { margin-left: auto }
+.model span, #group, .arm p, .ref, #documents p { min-width: 0; overflow-wrap: anywhere }
+.track { display: flex; height: 7px; background: var(--wash); overflow: hidden; border-radius: 5px }
+.cited { --status: #13857a }
+.review { --status: #8294aa }
+.error { --status: #c14939 }
+.invalid_evidence { --status: #de952f }
+.track span, .key span::before { background: var(--status) }
+.key { margin-top: 13px; flex-wrap: wrap; gap: 5px 15px }
+.key span::before { content: ""; display: inline-block; border-radius: 3px; width: 9px; height: 9px; margin-right: 5px }
+.counts, .key { font-size: 12px }
+.counts { margin-top: 3px }
+.toolbar { margin: 26px 0 12px }
+.filters, .navigator { flex-wrap: wrap; gap: 8px }
+.filters select, #jump { max-width: 100% }
+#reset { background: transparent; border: 0; color: var(--teal) }
+.navigator, #empty { padding: 16px 24px }
+.paging { gap: 6px }
+#counter { margin-right: 6px }
+.paging button { padding: 7px }
+.paging button:disabled, #export:disabled { opacity: .43 }
+#documents { margin: 0 24px; border-top: 1px solid var(--line) }
+#documents > div { align-items: baseline; padding-top: 12px }
+#documents strong { background: var(--wash); color: var(--muted); font: 600 13px ui-monospace, monospace;
+  padding: 5px 8px; min-width: 44px; max-width: 30%; overflow-wrap: anywhere; text-align: center; border-radius: 5px }
+#documents p, .arm p, dd { white-space: pre-wrap }
+#answers { margin: 18px 24px; gap: 16px }
+.arm { padding: 16px 18px; border-radius: 11px; background: color-mix(in srgb, var(--tone) 6%, white) }
+.arm p { font-weight: 620; font-size: 18px; letter-spacing: -.3px; margin: 7px 0 3px }
+.arm-head, #judgment, .stamp { flex-wrap: wrap; gap: 5px 12px }
+#judgment { border-top: 1px solid var(--line); padding: 14px 24px }
+#judgment strong { color: var(--ink); font-size: 15px }
+.extra { margin-top: 18px }
+.extra p { margin: 5px 0 }
+#controlRows { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 16px }
+#controlRows div { display: grid; gap: 3px; border-left: 2px solid var(--line); padding-left: 12px }
+#profiles { margin: 16px 0; gap: 34px }
+.level { display: grid; grid-template-columns: 36px 1fr 54px; align-items: center; gap: 9px;
+  margin-top: 6px; font-size: 13px }
+.level i { display: block; height: 7px; background: var(--tone); border-radius: 5px }
+@media (max-width: 900px) {
+  .overview { grid-template-columns: 1fr }
+  #controlRows { grid-template-columns: 1fr 1fr }
+}
+@media (max-width: 800px) {
+  .overview .panel, .extra, .navigator, #judgment { padding: 15px }
+  #documents, #answers { margin-left: 15px; margin-right: 15px }
+  #profiles, #answers { gap: 12px }
+  #group { flex-basis: 100%; order: 3 }
+  .intro { gap: 10px }
+  .filters select, .filters button { padding: 8px 6px; font-size: 12px }
+  #outcomes { font-size: 11px }
+  .actions { gap: 4px }
+}
+@media (max-width: 440px) {
+  .bar, .stamp, .paging { gap: 6px }
+  .brand { font-size: 21px; gap: 3px }
+  #controlRows { grid-template-columns: 1fr }
+  #jump { max-width: 52% }
+  #counter { font-size: 11px; margin-right: 0 }
+  .paging button { padding: 5px }
+  #judgment span { flex-basis: 100% }
+}
