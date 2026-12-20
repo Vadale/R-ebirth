@@ -1,7 +1,5 @@
 //! Single-use child of chat.R. The parent pins the executable and GGUF by digest.
-use rebirth_llm::{
-    load_with_batch, BackendKind, ChatMessage, GenerateParams, LoadRequest, NativeGuard,
-};
+use rebirth_llm::{load_with_batch, qwen_chat, BackendKind, ChatMessage, LoadRequest, NativeGuard};
 use std::io::{self, Read, Write};
 
 const CONTEXT: u32 = 4096;
@@ -12,29 +10,7 @@ fn messages(input: &[u8]) -> Result<Vec<ChatMessage>, &'static str> {
         return Err("invalid transcript framing");
     }
     let text = std::str::from_utf8(&input[..input.len() - 1]).map_err(|_| "invalid UTF-8")?;
-    let mut turns = Vec::new();
-    for (i, content) in text.split('\0').enumerate() {
-        if content.trim().is_empty() || content.contains("<|") {
-            return Err("invalid message content");
-        }
-        let role = match i {
-            0 => "system",
-            n if n % 2 == 1 => "user",
-            _ => "assistant",
-        };
-        turns.push(ChatMessage {
-            role: role.into(),
-            content: content.into(),
-        });
-    }
-    if turns.len() % 2 != 0 {
-        return Err("missing user message");
-    }
-    Ok(turns)
-}
-
-fn fits(tokens: usize, reserve: usize, capacity: usize) -> bool {
-    reserve > 0 && reserve <= capacity && tokens > 0 && tokens <= capacity - reserve
+    qwen_chat::messages(text.split('\0')).map_err(|_| "invalid transcript")
 }
 
 fn reply(reason: &str, count: usize, text: &str) -> io::Result<()> {
@@ -72,48 +48,21 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
         Some(512),
     )?;
-    let meta = model.metadata();
-    if meta.architecture != "qwen2"
-        || meta.context_length != CONTEXT
-        || model.chat_template().is_none()
-    {
-        return Err("unexpected model or context".into());
+    if model.metadata().context_length != CONTEXT {
+        return Err("unexpected context".into());
     }
-    let prompt = model.apply_chat_template(&turns, true)?;
-    // Check the entire rendering against the verified explicit-system format.
-    // Only the engine's own rendering goes into its special-token tokenizer.
-    let mut expected = String::new();
-    for message in &turns {
-        expected.push_str(&format!(
-            "<|im_start|>{}\n{}<|im_end|>\n",
-            message.role, message.content
-        ));
+    let (count, generation) = qwen_chat::turn(&model, &turns, max_tokens)?;
+    match generation {
+        Some(result) => reply(result.stop_reason.as_str(), count, &result.text)?,
+        None => reply("overflow", count, "")?,
     }
-    expected.push_str("<|im_start|>assistant\n");
-    if prompt.add_special || prompt.text != expected {
-        return Err("unexpected template".into());
-    }
-    let ids = model.encode(&prompt.text, prompt.add_special, true)?.ids;
-    if !fits(ids.len(), max_tokens, meta.context_length as usize) {
-        return Ok(reply("overflow", ids.len(), "")?);
-    }
-    let result = model.generate(
-        &ids,
-        &GenerateParams {
-            max_tokens,
-            temperature: 0.0,
-            top_p: 1.0,
-            seed: 1,
-            stop: Vec::new(),
-        },
-    )?;
-    reply(result.stop_reason.as_str(), ids.len(), &result.text)?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use qwen_chat::fits;
 
     #[test]
     fn roles_and_multiline_text() {
@@ -141,6 +90,7 @@ mod tests {
 
     #[test]
     fn count_the_entire_prompt_and_reserve() {
+        assert_eq!(BYTE_LIMIT, qwen_chat::BYTE_LIMIT);
         assert!(fits(41, 8, 49));
         assert!(!fits(41, 8, 48));
         assert!(!fits(41, usize::MAX, 49));

@@ -33,6 +33,7 @@ use rebirth_llm::{
 
 // R-main-thread handle registry and async boundary (D-037).
 include!("async_boundary.rs");
+include!("chat_boundary.rs");
 include!("live_boundary.rs");
 include!("projection_boundary.rs");
 #[cfg(feature = "selftest")]
@@ -451,9 +452,20 @@ fn rebirth_model_load(
     // extendr error.
     resolve(catch_unwind(AssertUnwindSafe(|| {
         let _native = native_guard("llm")?;
+        // A replaced file can describe different weights from the open mapping.
+        // Chat eligibility is optional and must never prevent an ordinary load.
+        let before = if backend == BackendKind::Cpu && projector.is_empty() {
+            ChatSource::capture(path, threads)
+        } else {
+            None
+        };
         let loaded = rebirth_llm::load(request)?;
         let meta = loaded.metadata();
-        let ptr: Robj = ExternalPtr::new(LlmHandle::new(loaded)).into();
+        let mut handle = LlmHandle::new(loaded);
+        if meta.architecture == "qwen2" {
+            handle.chat_source = before.filter(ChatSource::unchanged).map(Box::new);
+        }
+        let ptr: Robj = ExternalPtr::new(handle).into();
         Ok::<Robj, RebirthError>(ok_payload(ptr, meta))
     })))
 }
@@ -1184,6 +1196,8 @@ macro_rules! register_relm {
             fn rebirth_available_backends;
             fn rebirth_tokenize;
             fn rebirth_detokenize;
+            fn rebirth_chat_source;
+            fn rebirth_chat_turn;
             fn rebirth_generate;
             fn rebirth_generate_structured;
             fn rebirth_async_ready;

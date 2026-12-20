@@ -9,10 +9,41 @@ the assistant turn. The package function has no system role or session argument.
 With `chat = FALSE`, literal turn markers are tokenized as raw text.
 Concatenating messages that way can change the token sequence.
 
-For a scriptable conversation on Linux CPU, see the
-[Qwen2.5 session example](../examples/qwen-chat/README.md). It requires an
-explicit system message, checks a local GGUF against the registry and uses
-the existing native engine separately from the installed R package.
+### Continue a conversation in R
+
+The development package provides [`llm_chat()`](../rebirth/man/llm_chat.Rd).
+Use a registered Qwen2.5 Instruct GGUF (0.5B Q8_0 or 1.5B Q4_K_M) on an
+unmodified CPU text handle. Keep the file available and unchanged.
+
+```r
+m <- relm::llm(Sys.getenv("QWEN_GGUF"), backend = "cpu")
+instruction <- "Answer in one sentence."
+first <- relm::llm_chat(m, "Name a fruit.", instruction)
+if (first$finish_reason == "stop") {
+  second <- relm::llm_chat(m, "What colour can it be?", instruction, first$history)
+  print(second$text)
+}
+close(m)
+```
+
+The function reuses the loaded weights, verifies the GGUF against the
+registry and recomputes all turns on each call. The draft stays with the
+caller. Only `stop` appends a pair. With `length` or `context_full` the
+returned text is provisional and history stays unchanged. Overflow raises
+`relm_error_context_overflow` with the excess before decoding. The 64 KiB
+text limit includes a separator per message. Control markers are refused.
+An error or interruption leaves the input record available for retry.
+
+Save only `history` using `saveRDS()` and read it only from a trusted source.
+Reopening checks the model digest (including tokenizer and template),
+native library digest, backend, system message, context length and requested
+thread count. Zero denotes the default. Runtime caps may reduce the actual
+thread count. A different build requires a fresh conversation. The history is
+plain editable data. It cannot restore native state.
+
+The [standalone example](../examples/qwen-chat/README.md) shares the same
+Rust turn implementation. It owns a separate executable and uses its own
+record format. Use one interface throughout a conversation.
 
 | Formatter | Verified scope | Limit |
 | --- | --- | --- |
@@ -71,9 +102,10 @@ bash tests/chat-history/check-model.sh "$QWEN_15B_GGUF"
 
 ## History contract and scope
 
-The example implements the synchronous text subset of this design. It checks
-for cancellation at request boundaries. Asynchronous cancellation, streaming
-and a public package session API remain outside that example.
+Both interfaces implement synchronous text turns. The standalone example
+also checks a cancellation predicate at request boundaries. The package
+uses caller-owned history and ordinary synchronous error handling.
+Asynchronous conversation cancellation and streaming remain outside this scope.
 
 Start with a verified explicit system message on one pinned Qwen2.5 template.
 Refuse ambiguous defaults, unsupported roles and unverified templates.

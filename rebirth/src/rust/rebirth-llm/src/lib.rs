@@ -42,6 +42,7 @@ mod projection;
 mod projection_combined_test;
 mod projection_layout;
 mod projection_profile;
+pub mod qwen_chat;
 mod schema;
 #[cfg(feature = "spill")]
 mod spill;

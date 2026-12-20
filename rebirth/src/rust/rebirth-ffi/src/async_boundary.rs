@@ -23,6 +23,7 @@ struct FixtureConfig {
 }
 struct LlmHandle {
     state: Rc<HandleState>,
+    chat_source: Option<Box<ChatSource>>,
 }
 struct ActiveJob {
     owner: Weak<HandleState>,
@@ -53,7 +54,10 @@ impl LlmHandle {
             handles.retain(|handle| handle.strong_count() > 0);
             handles.push(Rc::downgrade(&state));
         });
-        Self { state }
+        Self {
+            state,
+            chat_source: None,
+        }
     }
     fn new(model: LoadedModel) -> Self {
         Self::register(Some(model), false, None)
