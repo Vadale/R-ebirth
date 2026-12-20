@@ -213,6 +213,13 @@ jobs:
         if: steps.scope.outputs.full_checks != 'false'
         run: cargo test --locked -p rebirth-llm --no-default-features
 
+      - name: Qwen chat worker (no models)
+        if: steps.scope.outputs.full_checks != 'false'
+        working-directory: .
+        run: |
+          rustfmt --edition 2021 --check examples/qwen-chat/turn.rs
+          bash examples/qwen-chat/build.sh
+
   # Harness B, part (b): the numpy reference oracle must be deterministic and
   # still agree with the committed logit goldens and the committed synthetic
   # GGUF. Part (a) — the GGUF loads via relm::llm() with the right dims — runs
