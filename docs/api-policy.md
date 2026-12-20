@@ -15,6 +15,10 @@ of that baseline too. See the machine-readable [surface](api-surface.csv), the
 `activations()` is a formula marker; the other operations use `llm`/`llm_*`.
 Reserved names in the grammar are not implemented APIs.
 
+The development sources add a seventeenth export, `llm_chat()` (D-063).
+The original sixteen signatures and registered methods remain unchanged.
+This compatible addition targets a future minor release.
+
 Compatibility includes documented column names/types/order, 1-based indices,
 classed errors and documented structured fields, ownership/close/cancellation,
 bounded capture/spill, and supported intervention semantics. Callers should match

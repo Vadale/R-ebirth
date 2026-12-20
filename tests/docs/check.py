@@ -15,7 +15,9 @@ rows = list(csv.DictReader((root / "docs/api-surface.csv").open()))
 exports = {row["name"] for row in rows if row["kind"] == "export"}
 examples = root / "rebirth/inst/examples/agents"
 assert {p.stem for p in examples.glob("*.R")} == exports
-assert len(exports) == 16 and len(rows) == 33
+assert len(exports) == 17 and len(rows) == 34
+assert next(r for r in rows if r["name"] == "llm_chat")["signature"] == (
+    "llm_chat(m, prompt, system, history = NULL, max_tokens = 256L)")
 for row in rows:
     assert (root / "rebirth/man" / row["topic"]).is_file(), row
     assert row["signature"].startswith(row["name"] + "("), row

@@ -492,3 +492,32 @@ integer `configured_projections` after its existing D044 site-table columns and
 marks the configured component without storing vectors. F6c comparison alignment
 and additive-only live timeline audit retain their meanings. These behavior/schema
 extensions to D044/D045 shipped in 0.4.0; Linux CUDA acceptance followed in D050.
+
+## 15. Qwen2.5 multi-turn text — [approved D-063, 2026-12-20]
+
+`llm_chat(m, prompt, system, history = NULL, max_tokens = 256L)`
+
+One synchronous turn on an open, unmodified CPU `llm` handle for either
+registered Qwen2.5 Instruct GGUF (0.5B Q8_0 or 1.5B Q4_K_M). Both text
+arguments are required single nonblank UTF-8 strings without literal
+`<|` control markers. Supply a positive whole response reserve. Recompute
+the explicit system message, completed pairs, new prompt and assistant opener
+using the embedded template. Count the resulting tokens plus the full reserve
+before decoding. Greedy generation. No truncation or incremental KV reuse.
+
+Return a plain list in order with `text` (character scalar), `finish_reason`
+(`"stop"`, `"length"` or `"context_full"`) and `history`. Only `"stop"` appends
+one complete pair. A limited response is provisional and returns the input
+history unchanged, including NULL on a first incomplete turn. Errors or
+interrupts return no new history. Callers own the draft, handle and any
+persistence. Pass completed history back unchanged. The versioned plain
+record binds system, model and embedded tokenizer/template identity, native
+build, settings and ordered pairs with their response limits. Reopening
+requires matching identities. Plain records contain no external pointers.
+Limit the transcript to 64 KiB including one separator per message.
+
+Use existing `relm_error_argument` (including unsupported model or history),
+`relm_error_closed`, `relm_error_busy`, `relm_error_tokenize`,
+`relm_error_generation` and `relm_error_context_overflow` conditions.
+Overflow gives prompt_tokens, max_tokens, context_length and overflow.
+`llm_generate()` retains its existing default behavior and signature.

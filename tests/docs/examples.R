@@ -12,7 +12,7 @@ stopifnot(dir.create(out, recursive = TRUE))
 files <- sort(list.files("rebirth/inst/examples/agents", "\\.R$", full.names = TRUE))
 exports <- sort(getNamespaceExports("relm"))
 stopifnot(identical(sort(sub("\\.R$", "", basename(files))), exports))
-native <- c("llm", "llm_ablate", "llm_apply_direction", "llm_cancel", "llm_embed",
+native <- c("llm", "llm_ablate", "llm_apply_direction", "llm_cancel", "llm_chat", "llm_embed",
             "llm_generate", "llm_logits", "llm_steer", "llm_tokens", "llm_trace")
 if (length(args) == 5L) files <- files[sub("\\.R$", "", basename(files)) %in% native]
 only <- Sys.getenv("RELM_DOC_ONLY")

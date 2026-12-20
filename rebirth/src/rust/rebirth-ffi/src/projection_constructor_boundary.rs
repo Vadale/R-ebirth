@@ -36,6 +36,7 @@ fn projection_empty_payload() -> Result<(Rc<HandleState>, Robj), RebirthError> {
     });
     let handle = LlmHandle {
         state: state.clone(),
+        chat_source: None,
     };
     let boxed: Box<dyn Any> = Box::new(handle);
     let boxed = Box::new(boxed);

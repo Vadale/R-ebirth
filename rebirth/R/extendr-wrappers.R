@@ -17,6 +17,10 @@ rebirth_tokenize <- function(ptr, text, add_special, parse_special) .Call(wrap__
 
 rebirth_detokenize <- function(ptr, ids) .Call(wrap__rebirth_detokenize, ptr, ids)
 
+rebirth_chat_source <- function(ptr) .Call(wrap__rebirth_chat_source, ptr)
+
+rebirth_chat_turn <- function(ptr, messages, max_tokens) .Call(wrap__rebirth_chat_turn, ptr, messages, max_tokens)
+
 rebirth_generate <- function(ptr, prompt, chat, max_tokens, temperature, top_p, seed, stop, images, image_max_bytes) .Call(wrap__rebirth_generate, ptr, prompt, chat, max_tokens, temperature, top_p, seed, stop, images, image_max_bytes)
 
 rebirth_generate_structured <- function(ptr, prompts, chat, max_tokens, temperature, top_p, seed, schema) .Call(wrap__rebirth_generate_structured, ptr, prompts, chat, max_tokens, temperature, top_p, seed, schema)

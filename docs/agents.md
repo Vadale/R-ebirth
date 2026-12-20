@@ -47,6 +47,7 @@ signatures; do not assume installing an older release includes these scripts.
 | --- | --- |
 | `llm` | Verified local GGUF → inspect and close a CPU handle |
 | `llm_tokens` | Local model → encode/decode a short UTF-8 string |
+| `llm_chat` | Two synchronous turns on one registered Qwen2.5 Instruct CPU handle with explicit system text and plain history |
 | `llm_generate` | Local model → at most eight generated tokens and recorded seed |
 | `llm_logits` | Local model → five next-token rows; truncated probabilities |
 | `llm_embed` | Local model → two rows of embeddings |

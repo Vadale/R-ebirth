@@ -100,6 +100,13 @@ sweep_old_spill_dirs <- function(max_age_days = 7) {
 }
 
 .onLoad <- function(libname, pkgname) {
+  # Bind records to the library at namespace load. A subsequent reinstall may
+  # replace its path while the original DLL is still mapped in this process.
+  # Failure to identify the build affects only llm_chat().
+  .relm_state$chat_build <- tryCatch(
+    suppressWarnings(unname(tools::sha256sum(getLoadedDLLs()[[pkgname]][["path"]]))),
+    error = function(e) NA_character_
+  )
   .relm_async$stopping <- FALSE
   .relm_async$unloaded <- FALSE
   # Register the exit-time cleanup on a sentinel environment: reg.finalizer with

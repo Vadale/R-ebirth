@@ -1,7 +1,11 @@
 # A Qwen2.5 conversation from R
 
-This repository example uses relm's native engine on Linux CPU. It leaves
-the installed package, its dependencies and `llm_generate()` unchanged.
+For a model already loaded with `relm::llm()`, use the development package's
+[`llm_chat()`](../../docs/chat-history.md) directly. It shares the native turn
+implementation below and keeps the model loaded across calls.
+
+This standalone Linux CPU example runs separately from the installed package.
+Its saved records are specific to its executable.
 You need a UTF-8 R session, GNU `sha256sum`, the project's Rust and C++
 build tools, and a trusted local GGUF. Use either of the following
 [registered files](../../rebirth/inst/models.csv).

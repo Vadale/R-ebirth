@@ -2398,3 +2398,16 @@ The script decodes the literal JSON object after relm validates it against
 the case schema. It keeps the original response and records decoding failures
 alongside other attempts. Scoring uses base R. This approval leaves relm's
 package dependencies and public API unchanged.
+
+## D-063 — Synchronous Qwen2.5 conversations in R
+
+Approved 2026-12-20. The founder selected the public `llm_chat(m, prompt,
+system, history = NULL, max_tokens = 256L)` signature with final text, stop
+reason and plain history. [The grammar](API-GRAMMAR.md) specifies the
+additive contract. This development change carries no release or submission.
+
+The verified Qwen2.5 templates agree with the author when the system message
+is explicit. The first implementation reuses the loaded CPU model and native
+chunked generation. Validate identity, rendering and context admission before
+decoding. Commit only complete turns. Keep existing single-prompt, async,
+image and intervention contracts unchanged. No new dependencies.

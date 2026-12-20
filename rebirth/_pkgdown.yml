@@ -23,6 +23,7 @@ reference:
   desc: Produce text and read the model's next-token distribution.
   contents:
   - llm_generate
+  - llm_chat
   - llm_cancel
   - llm_logits
 - title: Embeddings
