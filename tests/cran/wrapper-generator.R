@@ -6,11 +6,19 @@ root <- tempfile("wrapper controls ")
 dir.create(root)
 args <- commandArgs(TRUE)
 if (length(args)) root <- normalizePath(args[[1L]], winslash = "/", mustWork = TRUE)
-run <- function(command, args, log, cwd = root) {
+run <- function(command, args, log, cwd = root, refusal = NULL) {
   old <- setwd(cwd)
   on.exit(setwd(old))
   status <- system2(command, args, stdout = log, stderr = log)
-  if (status != 0L) cat(readLines(log), sep = "\n")
+  if (status != 0L) {
+    lines <- readLines(log)
+    if (is.null(refusal) || !any(grepl(refusal, lines, fixed = TRUE))) {
+      cat(lines, sep = "\n")
+      stop("Unexpected wrapper control failure. See ", log, call. = FALSE)
+    }
+    # Keep raw diagnostics on disk. Avoid CI error annotations for test inputs.
+    cat(paste("Expected wrapper refusal:", lines), sep = "\n")
+  }
   status
 }
 r <- file.path(R.home("bin"), if (.Platform$OS.type == "windows") "R.exe" else "R")
@@ -67,11 +75,11 @@ for (mode in c("production", "selftest")) {
     if (!file.exists(dll)) dll <- file.path(library, "relm/libs", .Platform$r_arch, paste0("relm", .Platform$dynlib.ext))
     Sys.setenv(RELM_INVALID_WRAPPER_FIXTURE = "1")
     status <- run(rscript, c("--vanilla", shQuote(generator), shQuote(dll), shQuote(output)),
-                  file.path(work, "invalid-metadata.log"))
+                  file.path(work, "invalid-metadata.log"), refusal = "invalid <- function(")
     Sys.unsetenv("RELM_INVALID_WRAPPER_FIXTURE")
     stopifnot(status != 0L, identical(before, readBin(output, "raw", 100L)))
     status <- run(rscript, c("--vanilla", shQuote(generator), shQuote(paste0(dll, ".missing")), shQuote(output)),
-                  file.path(work, "missing-dll.log"))
+                  file.path(work, "missing-dll.log"), refusal = ".missing")
     stopifnot(status != 0L, identical(before, readBin(output, "raw", 100L)))
   }
 }
