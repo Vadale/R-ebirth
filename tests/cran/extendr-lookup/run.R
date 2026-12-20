@@ -50,5 +50,10 @@ if (wasm) {
   run(file.path(R.home("bin"), "Rscript"), c("--vanilla", file.path(fixture, "check.R"), dll), "runtime.log")
 }
 setwd(old)
-cat(readLines(file.path(root, "runtime.log")), sep = "\n")
+# Label the intentional lookup failures only after the recovery checks pass.
+# Keep the original runtime.log and the failure path above unchanged.
+lines <- readLines(file.path(root, "runtime.log"))
+expected <- grepl("lookup (promise|active-binding) sentinel$", lines)
+if (any(expected)) lines[expected] <- paste("Expected lookup refusal:", lines[expected])
+cat(lines, sep = "\n")
 cat("\nEXTENDR_LOOKUP_BUILD_OK offline=true models=0 target=", if (wasm) "wasm" else R.version$platform, "\n", sep = "")
