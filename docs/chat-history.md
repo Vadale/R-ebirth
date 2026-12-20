@@ -1,13 +1,18 @@
 # Chat templates and conversation history
 
-## What works today
+## Current package behavior
 
 `llm_generate(m, c("Name a fruit.", "What colour can it be?"))` submits
 two independent prompts. The second prompt cannot refer back to the first
 answer. With `chat = TRUE`, the engine supplies one user message and opens
-the assistant turn. The R interface has no system role or session argument.
+the assistant turn. The package function has no system role or session argument.
 With `chat = FALSE`, literal turn markers are tokenized as raw text.
 Concatenating messages that way can change the token sequence.
+
+For a scriptable conversation on Linux CPU, see the
+[Qwen2.5 session example](../examples/qwen-chat/README.md). It requires an
+explicit system message, checks a local GGUF against the registry and uses
+the existing native engine separately from the installed R package.
 
 | Formatter | Verified scope | Limit |
 | --- | --- | --- |
@@ -64,9 +69,12 @@ bash tests/chat-history/check-model.sh "$QWEN_05B_GGUF"
 bash tests/chat-history/check-model.sh "$QWEN_15B_GGUF"
 ```
 
-## Proposed history contract
+## History contract and scope
 
-This is a design for a future opt-in text workflow. It adds no session API.
+The example implements the synchronous text subset of this design. It checks
+for cancellation at request boundaries. Asynchronous cancellation, streaming
+and a public package session API remain outside that example.
+
 Start with a verified explicit system message on one pinned Qwen2.5 template.
 Refuse ambiguous defaults, unsupported roles and unverified templates.
 Reject literal control markers in message content until their handling
@@ -91,8 +99,8 @@ Preserve existing single-prompt and raw generation independently.
 4. Commit both messages together only after the matching operation resolves
    successfully with final text and an accepted finish reason. Treat stream
    updates as provisional. A prompt-end event alone cannot establish that
-   the whole operation succeeded. A future adapter must expose a reliable
-   terminal reason before it can apply this policy to returned strings.
+   the whole operation succeeded. The example reads the native
+   terminal reason directly. A returned string alone would be insufficient.
 
 | Event | Proposed result |
 | --- | --- |
