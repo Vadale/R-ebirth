@@ -218,7 +218,7 @@ jobs:
         working-directory: .
         run: |
           rustfmt --edition 2021 --check examples/qwen-chat/turn.rs
-          CARGO_TARGET_DIR="$PWD/rebirth/src/rust/target" bash examples/qwen-chat/build.sh
+          bash examples/qwen-chat/build.sh
 
   # Harness B, part (b): the numpy reference oracle must be deterministic and
   # still agree with the committed logit goldens and the committed synthetic
