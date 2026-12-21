@@ -65,6 +65,36 @@ bad <- right
 bad$prob[1] <- 1
 reject(compare_heads(ids, ids, left, bad), "probabilities")
 
+# With ranks shifted by one, seven common IDs gain .01 each. For the
+# disjoint heads each unseen token can carry at most .01 in the other arm.
+source("compare-quantizations.R")
+bounds <- quantization_summary(paired)
+stopifnot(identical(bounds$case_id, c("first", "second")),
+          all(bounds$q8_id == c(1L, 11L)), all(bounds$q4_id == c(2L, 21L)),
+          identical(bounds$q8_token, c("piece1", "piece11")),
+          identical(bounds$q4_token, c("piece2", "piece21")),
+          all(bounds$q8_prob == .08), all(bounds$q4_prob == .08),
+          all(abs(bounds$tv_lower - c(.07, .28)) < 1e-12),
+          all(abs(bounds$tv_upper - c(.72, 1)) < 1e-12))
+# Equal truncated heads leave .64 unobserved. Full mass removes that ambiguity.
+equal <- quantization_summary(same)
+stopifnot(all(equal$tv_lower == 0), all(abs(equal$tv_upper - .64) < 1e-12))
+flat <- left
+flat$prob <- 1 / 8
+complete <- quantization_summary(compare_heads(ids, ids, flat, flat))
+stopifnot(all(complete$tv_lower == 0), all(complete$tv_upper == 0))
+# Changing the leader on a complete head moves exactly .20 of the mass.
+peaked <- flat
+peaked$prob <- c(.50, .30, .10, .05, .02, .01, .01, .01)
+swapped <- peaked
+swapped$token_id[1:2] <- 2:1
+swapped$token[1:2] <- c("piece2", "piece1")
+change <- quantization_summary(compare_heads(ids, ids, peaked, swapped))
+stopifnot(abs(change$tv_lower[1] - .20) < 1e-12, abs(change$tv_upper[1] - .20) < 1e-12,
+          change$tv_lower[2] == 0, abs(change$tv_upper[2]) < 1e-12)
+reject(check_quantizations(c("study.R", "study.R")), "GGUF")
+reject(check_quantizations(c("study.R", "diagnostics.R")), "GGUF")
+
 # The original comparison contains both positive and negative signed changes.
 recorded <- "../research-first-use/recorded"
 index <- read.table(file.path(recorded, "SHA256SUMS"), col.names = c("sha", "file"))
