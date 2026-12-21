@@ -180,3 +180,22 @@ test_that("llm_logits() reflects an active intervention -- diverges from base [M
   expect_identical(zero$token_id, base$token_id)
   expect_equal(zero$logit, base$logit)
 })
+
+# Nightly model tolerance uses the pinned Qwen2.5 tokenizer. Its byte-zero
+# piece is vocabulary index 188 (189 in R), regardless of prediction rank.
+test_that("llm_logits() retains the NUL token in a full distribution [MODEL]", {
+  m <- llm(qwen_model_path(), backend = "cpu")
+  on.exit(close(m), add = TRUE)
+  n <- summary(m)$vocab_size
+  prompt <- "diagnostic"
+  full <- llm_logits(m, prompt, top = n)
+
+  expect_identical(full$rank, seq_len(n))
+  expect_identical(sort(full$token_id), seq_len(n))
+  expect_identical(full$token[full$token_id == 189L], "\u2400")
+  expect_false(anyNA(full$token))
+  expect_false(is.unsorted(rev(full$logit)))
+  expect_false(is.unsorted(rev(full$prob)))
+  expect_equal(sum(full$prob), 1, tolerance = 1e-10)
+  expect_identical(head(full, 8L), llm_logits(m, prompt, top = 8L))
+})

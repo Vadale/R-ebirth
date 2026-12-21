@@ -1,5 +1,9 @@
 # relm development version
 
+* `llm_logits()` now displays NUL bytes as U+2400 (SYMBOL FOR NULL). This
+  lets R return a full vocabulary containing a byte-zero token while
+  preserving token IDs, ranks, logits and probabilities.
+
 * `llm_chat()` continues a Qwen2.5 Instruct conversation on a CPU handle.
   Pass the previous result's history to the next turn. Existing
   `llm_generate()` prompts remain independent.

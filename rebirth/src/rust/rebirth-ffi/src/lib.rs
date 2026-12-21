@@ -656,6 +656,12 @@ fn rebirth_generate_structured(
     })
 }
 
+// R strings cannot contain NUL. Keep the token ID authoritative and show
+// each zero byte as SYMBOL FOR NULL only in the logits display column.
+fn logit_token_display(piece: &str) -> String {
+    piece.replace('\0', "\u{2400}")
+}
+
 // Next-token distribution for `prompt`: a forward pass over the prompt tokens,
 // then the `top` highest-logit next tokens (`llm_logits`). R has validated
 // m/prompt/top; here we run next_token_logits under with_model's catch_unwind and
@@ -674,7 +680,10 @@ fn rebirth_logits(ptr: Robj, prompt: &str, top: i32) -> Robj {
             .iter()
             .map(|e| from_engine_token(e.token_id))
             .collect();
-        let token: Vec<String> = entries.iter().map(|e| e.token.clone()).collect();
+        let token: Vec<String> = entries
+            .iter()
+            .map(|e| logit_token_display(&e.token))
+            .collect();
         let logit: Vec<f64> = entries.iter().map(|e| e.logit as f64).collect();
         let prob: Vec<f64> = entries.iter().map(|e| e.prob).collect();
         Ok(List::from_pairs(vec![
@@ -1252,6 +1261,18 @@ mod tests {
         split_image_sets, to_engine_index,
     };
     use rebirth_llm::parse_tensor_name;
+
+    // R CI, rebirth-ffi tests. No model or R runtime required.
+    #[test]
+    fn logit_display_preserves_text_around_every_nul() {
+        use super::logit_token_display;
+        assert_eq!(logit_token_display(""), "");
+        assert_eq!(logit_token_display(" é\\0\u{fffd}"), " é\\0\u{fffd}");
+        assert_eq!(
+            logit_token_display("\0a\0\0界\0"),
+            "\u{2400}a\u{2400}\u{2400}界\u{2400}"
+        );
+    }
 
     // The canonical defect class (ARCHITECTURE §4): 1-based <-> 0-based conversion
     // lives ONLY here, so it is property-tested here.
