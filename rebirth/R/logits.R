@@ -13,15 +13,17 @@
 #' "what token does the model expect immediately after this text?". Probabilities
 #' are the softmax over the **whole** vocabulary, computed before the `top`
 #' candidates are selected, so each `prob` is the token's true share of the full
-#' distribution: the returned probabilities are correct but (being only the head of
-#' the distribution) sum to less than 1.
+#' distribution. A partial result omits the probability mass of the remaining
+#' tokens. Use `top = summary(m)$vocab_size` to return the full distribution.
 #'
 #' The result is one long-format `data.frame` with `top` rows per prompt, stacked
 #' in prompt order. Within each prompt the rows are ordered by descending logit,
 #' so `rank == 1` is the most likely next token; `logit` and `prob` are therefore
-#' non-increasing down the ranks. Token ids are **1-based** (like every index in
-#' `relm`, and like [llm_tokens()]), so `token_id` round-trips through
-#' `llm_tokens(m, token_id, decode = TRUE)`.
+#' non-increasing down the ranks. Use the **1-based** `token_id` to identify
+#' a token, as in [llm_tokens()]. The `token` column is for display. A token
+#' may contain only part of a UTF-8 character. R strings cannot contain NUL,
+#' so each NUL byte appears as U+2400 (SYMBOL FOR NULL). Different tokens
+#' can have the same display text.
 #'
 #' Active interventions on `m` (from [llm_steer()]/[llm_ablate()]) apply, so
 #' `llm_logits()` is the direct way to read how a steer or an ablation reshapes the
