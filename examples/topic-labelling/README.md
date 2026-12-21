@@ -70,6 +70,75 @@ Rscript replay.R notes/replay
 
 Open `notes/review/report.md` for the decision and `notes/review/attempts.csv` for the answers and failure reasons.
 
+## Compare two quantizations of the same model
+
+Does a different quantization change the most likely next token even when
+the prompt stays fixed? [compare-quantizations.R](compare-quantizations.R)
+takes six short synthetic prefixes, independently of any topic study.
+It loads one Qwen2.5-0.5B-Instruct at a time on CPU, with one requested thread
+and a 512-token context. Each observation is at the last raw input position.
+There is no chat template, sampling, steering or generated history.
+
+Use local copies of [Q8_0 and Q4_K_M from the same official revision](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/tree/9217f5db79a29953eb74d5343926648285ec7e67).
+The second file is the **0.5B** Q4_K_M (491,400,032 bytes). The 1.5B model
+used in the topic benchmark has different weights and geometry. No download
+runs automatically. From this directory with relm installed, run
+
+```sh
+mkdir -p notes
+Rscript --vanilla compare-quantizations.R \
+  /path/to/qwen2.5-0.5b-instruct-q8_0.gguf \
+  /path/to/qwen2.5-0.5b-instruct-q4_k_m.gguf notes/quantizations
+```
+
+Choose a fresh output directory with an existing parent. The two pinned GGUFs
+have byte-identical tokenizer metadata, including vocabulary, merges and
+special-token settings. Their file digests bind this check to that specific
+pair. The script checks both hashes before loading and after inference,
+verifies model geometry and raw text round trips, then matches whole input
+sequences by ID and piece. It requires identical repeated top-eight rows
+within each model. Keep the models and installed library unchanged during
+the run. No activation coordinates are compared.
+
+### Reading the results
+
+In `comparison.csv`, read the leading pieces, their probabilities and the
+number of shared IDs alongside the bounds on total variation (TV). A leading
+space is part of the token. In `tokens.csv` and `next-token.pdf`, current
+(circle) is Q8_0 and challenger (triangle) is Q4_K_M. The signed difference
+is Q4_K_M minus Q8_0. A missing rank or probability means the ID lies outside
+that top eight. Only shared IDs contribute to the mean absolute gap.
+`alignment.rds` preserves inputs, settings, both observations and hashes.
+Check for a final `STATUS` file before using the outputs.
+
+TV is half the sum of absolute probability differences across the full
+vocabulary. Each top eight keeps the full softmax denominator. For the lower
+bound, sum the positive excess from one head over the other. When a token
+is absent from the other head, its probability there cannot exceed that
+head's eighth probability. Use that ceiling and take the larger of the two
+directional sums. For the upper bound, subtract the sum of the smaller
+probabilities on shared IDs from one. These are deterministic bounds.
+An identical top eight can still leave uncertainty in the unseen tail.
+
+In one Linux CPU run with relm 0.6.4.9000, the six prefixes gave the following
+results. Token text is shown without the initial space. The bounds are rounded
+outward to three decimal places.
+
+| Prefix | Q8_0 | Q4_K_M | Shared IDs | TV range |
+|---|---|---|---:|---:|
+| The train is delayed at the railway | station | station | 6 | 0.086–0.176 |
+| Readers can borrow books from the | library | library | 7 | 0.009–0.099 |
+| Forecast: wind, rain and | snow | snow | 7 | 0.086–0.665 |
+| Solar panels on the roof produce | a | a | 8 | 0.054–0.439 |
+| Piano, violin and cello are | three | the | 6 | 0.116–0.543 |
+| At the farmers' market we bought fresh | produce | produce | 7 | 0.071–0.351 |
+
+For the music prefix, the probability of “ three” fell from 17.1% to 10.5%
+while “ the” rose from 12.8% to 13.4%. The repeated observations matched
+within each model. These measurements describe this file pair and build.
+They cannot rank answer quality, predict later continuations, or isolate
+weight rounding from differences in the kernels used for each format.
+
 ## Inspect development inputs
 
 `compare-models.R` asks how the residual stream evolves with depth in each model and whether the two models agree on the likely next token. It reads `text_a` from the first two development cases (or one if only one is available). It runs separate forward passes on the raw text without the topic prompt, chat template, schema or steering. It never uses validation or held-out cases.
