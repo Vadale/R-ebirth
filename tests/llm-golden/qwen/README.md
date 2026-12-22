@@ -70,8 +70,14 @@ Mac / nightly, never in per-commit CI, and never downloads a model.
 
 ## Maintained CPU environment
 
-The current tooling uses PyTorch 2.13.0. Accelerate is absent because this loader
-uses a single CPU model with no `device_map`; the inspected Accelerate 1.15.0
+The optional CPU tooling pairs PyTorch 2.13.0 with Transformers 5.25.1.
+[GHSA-p9cj-vqc4-6qf6](https://github.com/advisories/GHSA-p9cj-vqc4-6qf6)
+affects the Transformers `serve` command before 5.25.0. The reference loader
+runs locally without starting a server. CI checks the installed version against
+that security floor. The frozen manifest retains the original producer version.
+
+Accelerate is absent because this loader uses a single CPU model with no
+`device_map`. The inspected Accelerate 1.15.0
 still contains the reported checkpoint-index path traversal. Removing the unused
 optional dependency is not a claim that upstream fixed it. These are maintainer
 Python dependencies, not relm R runtime requirements.

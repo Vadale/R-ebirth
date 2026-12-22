@@ -1,7 +1,7 @@
 """Maintained HF CPU environment smoke test; no downloaded/reference model replay.
 
-Run in a fresh requirements-hf environment. A new tiny random checkpoint exercises
-our actual frozen producer loader, without producing or comparing golden outputs.
+CI runs this in the harness B golden self-check job in a fresh HF environment.
+A tiny random checkpoint exercises the frozen loader without producing goldens.
 """
 import importlib.metadata
 import importlib.util
@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import torch
+from packaging.version import Version
 from tokenizers import Tokenizer
 from tokenizers.models import WordLevel
 from transformers import PreTrainedTokenizerFast, Qwen2Config, Qwen2ForCausalLM
@@ -18,6 +19,11 @@ import reference_forward_hf as reference
 
 
 class EnvironmentControls(unittest.TestCase):
+    def test_patched_transformers(self):
+        # GHSA-p9cj-vqc4-6qf6. Check the installed version even on offline runs.
+        installed = Version(importlib.metadata.version("transformers"))
+        self.assertGreaterEqual(installed, Version("5.25.0"))
+
     def test_patched_torch_without_accelerate(self):
         self.assertEqual(importlib.metadata.version("torch").split("+")[0], "2.13.0")
         self.assertIsNone(importlib.util.find_spec("accelerate"))
