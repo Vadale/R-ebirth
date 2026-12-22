@@ -95,6 +95,46 @@ stopifnot(abs(change$tv_lower[1] - .20) < 1e-12, abs(change$tv_upper[1] - .20) <
 reject(check_quantizations(c("study.R", "study.R")), "GGUF")
 reject(check_quantizations(c("study.R", "diagnostics.R")), "GGUF")
 
+# Identical top eight and duplicate display strings hide a swap in the tail.
+# Only IDs 9 and 10 change, by 4/64 each. A rank-based comparison gives zero.
+vocab <- data.frame(prompt_id = 1L, rank = 1:10, token_id = 1:10,
+                    token = c(paste0("piece", 1:8), "\u2400", "\u2400"),
+                    prob = c(rep(7, 8), 6, 2) / 64)
+vocab$logit <- log(vocab$prob)
+other <- vocab
+other$token_id[9:10] <- 10:9
+eight <- head(vocab, 8L)
+p <- probabilities_by_id(vocab, 10L, eight)
+q <- probabilities_by_id(other, 10L, eight)
+stopifnot(identical(p, vocab$prob), identical(q[9:10], c(2, 6) / 64))
+limits <- data.frame(case_id = c("swap", "same"), tv_lower = 0, tv_upper = 1 / 8)
+current <- list(swap = p, same = p)
+challenger <- list(swap = q, same = p)
+stopifnot(all(full_tv(limits, current, challenger) == c(1 / 16, 0)))
+reject(full_tv(limits, current, rev(challenger)), "case")
+reject(full_tv(limits, current, list(swap = q[-1], same = p)), "size")
+reject(full_tv(transform(limits, tv_upper = 0), current, challenger), "bounds")
+reject(full_tv(transform(limits, tv_lower = 1 / 8), current, challenger), "bounds")
+reject(probabilities_by_id(vocab[-10, ], 10L, eight), "vocabulary")
+for (id in c(9L, 11L, NA_integer_)) {
+  bad <- vocab
+  bad$token_id[10] <- id
+  reject(probabilities_by_id(bad, 10L, eight), "vocabulary")
+}
+for (value in c(-1, Inf, NaN, 0, 1)) {
+  bad <- vocab
+  bad$prob[10] <- value
+  reject(probabilities_by_id(bad, 10L, eight), "probabilities")
+}
+reject(probabilities_by_id(vocab, 10L, eight[8:1, ]), "top eight")
+reject(probabilities_by_id(transform(vocab, prompt_id = 2L), 10L, eight), "vocabulary")
+reject(probabilities_by_id(transform(vocab, rank = 10:1), 10L, eight), "vocabulary")
+reject(probabilities_by_id(transform(vocab, prob = rev(prob)), 10L, eight), "probabilities")
+reject(run_quantizations(c("a", "b", "out", "--unknown")), "Usage")
+reject(run_quantizations(c("a", "b", "--full")), "Usage")
+reject(run_quantizations(c("study.R", "diagnostics.R", tempfile(), "--full")), "GGUF")
+cat("Full-vocabulary TV checks passed.\n")
+
 # The original comparison contains both positive and negative signed changes.
 recorded <- "../research-first-use/recorded"
 index <- read.table(file.path(recorded, "SHA256SUMS"), col.names = c("sha", "file"))
