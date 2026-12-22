@@ -23,10 +23,11 @@
 
 # --- direct ---
 torch==2.13.0
-transformers==5.13.0
-huggingface_hub==1.22.0
+transformers==5.25.1
+huggingface_hub==2.4.0
 numpy==2.5.1
 
 # --- pulled in by transformers (pinned for reproducibility) ---
+kernels==0.19.3
 safetensors==0.8.0
-tokenizers==0.22.2
+tokenizers==0.23.3
