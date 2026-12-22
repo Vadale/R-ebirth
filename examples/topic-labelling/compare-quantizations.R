@@ -34,7 +34,38 @@ quantization_summary <- function(paired) {
   cbind(paired$summary, do.call(rbind, rows))
 }
 
-observe_quantization <- function(path, quantization, inputs) {
+# llm_logits() returns rows in rank order. Vocabulary IDs, including the
+# byte-zero piece, are the common coordinates of the two pinned tokenizers.
+probabilities_by_id <- function(x, n, expected) {
+  order_by_id <- order(x$token_id)
+  if (!identical(x$token_id[order_by_id], seq_len(n)) ||
+      !identical(x$rank, seq_len(n)) || !identical(x$prompt_id, rep.int(1L, n)))
+    stop("Expected one complete ranked vocabulary.")
+  p <- x$prob
+  if (any(!is.finite(p)) || any(p < 0 | p > 1) || any(diff(p) > 0) || abs(sum(p) - 1) > 1e-10)
+    stop("Invalid full-vocabulary probabilities.")
+  for (field in c("token_id", "token", "logit", "prob")) {
+    if (!identical(x[[field]][1:8], expected[[field]]))
+      stop("Full distribution disagrees with the top eight.")
+  }
+  p[order_by_id]
+}
+
+full_tv <- function(report, current, challenger) {
+  if (!identical(names(current), report$case_id) || !identical(names(challenger), report$case_id))
+    stop("Full distributions do not match the paired cases.")
+  tv <- vapply(report$case_id, function(id) {
+    p <- current[[id]]
+    q <- challenger[[id]]
+    if (length(p) != length(q)) stop("Vocabulary sizes differ.")
+    sum(abs(p - q)) / 2
+  }, numeric(1), USE.NAMES = FALSE)
+  if (any(tv < report$tv_lower - 1e-10 | tv > report$tv_upper + 1e-10))
+    stop("Full TV falls outside the top-eight bounds.")
+  tv
+}
+
+observe_quantization <- function(path, quantization, inputs, full = FALSE) {
   m <- llm(path, backend = "cpu", context_length = 512L, threads = 1L)
   on.exit(close(m))
   info <- unclass(summary(m))
@@ -51,11 +82,28 @@ observe_quantization <- function(path, quantization, inputs) {
   repeated <- llm_logits(m, unname(inputs), top = 8L)
   if (!identical(head, repeated)) stop("Unstable repeated top eight for ", quantization)
   info$path <- NULL
-  list(info = info, ids = ids, head = head, repeated = repeated)
+  result <- list(info = info, ids = ids, head = head, repeated = repeated)
+  if (full) {
+    # Materialize one vocabulary at a time. Save only its ID-ordered probabilities.
+    probabilities <- lapply(seq_along(inputs), function(i) {
+      expected <- head[head$prompt_id == i, ]
+      read_probs <- function() {
+        x <- llm_logits(m, inputs[[i]], top = info$vocab_size)
+        probabilities_by_id(x, info$vocab_size, expected)
+      }
+      p <- read_probs()
+      if (!identical(p, read_probs())) stop("Unstable full distribution for ", quantization)
+      p
+    })
+    result$probabilities <- setNames(probabilities, names(inputs))
+  }
+  result
 }
 
 run_quantizations <- function(args) {
-  if (length(args) != 3L) stop("Usage: Rscript compare-quantizations.R Q8.gguf Q4.gguf NEW_DIR")
+  full <- length(args) == 4L && identical(args[4], "--full")
+  if ((length(args) != 3L && !full) || identical(args[3], "--full"))
+    stop("Usage: Rscript compare-quantizations.R Q8.gguf Q4.gguf NEW_DIR [--full]")
   out <- args[3]
   if (file.exists(out)) stop("Use a new report directory.")
   hashes <- check_quantizations(args[1:2])
@@ -69,10 +117,11 @@ run_quantizations <- function(args) {
               power = "Solar panels on the roof produce",
               music = "Piano, violin and cello are",
               market = "At the farmers' market we bought fresh")
-  q8 <- observe_quantization(args[1], "Q8_0", inputs)
-  q4 <- observe_quantization(args[2], "Q4_K_M", inputs)
+  q8 <- observe_quantization(args[1], "Q8_0", inputs, full)
+  q4 <- observe_quantization(args[2], "Q4_K_M", inputs, full)
   paired <- compare_heads(q8$ids, q4$ids, q8$head, q4$head)
   report <- quantization_summary(paired)
+  if (full) report$tv_exact <- full_tv(report, q8$probabilities, q4$probabilities)
   stopifnot(identical(hashes, check_quantizations(args[1:2])),
             identical(build, unname(file_hashes(native))), identical(sources, file_hashes(files)))
 
@@ -87,8 +136,8 @@ run_quantizations <- function(args) {
                output_sha256 = setNames(file_hashes(file.path(out, outputs)), outputs)),
           file.path(out, "alignment.rds"))
   writeLines(c("complete", file_hashes(file.path(out, "alignment.rds"))), file.path(out, "STATUS"))
-  print(report[c("case_id", "q8_token", "q4_token", "shared", "tv_lower", "tv_upper")],
-        row.names = FALSE)
+  columns <- c("case_id", "q8_token", "q4_token", "shared", "tv_lower", "tv_upper")
+  print(report[c(columns, if (full) "tv_exact")], row.names = FALSE)
 }
 
 if (sys.nframe() == 0L) {
