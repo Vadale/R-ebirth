@@ -4,14 +4,26 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const [input, output] = process.argv.slice(2);
+
+// Extract inline scripts from the trusted review template.
+function scriptBodies(html) {
+  const scripts = /<script(?:\s[^>]*)?>([\s\S]*?)<\/script\s*>/gi;
+  return Array.from(html.matchAll(scripts), match => match[1]);
+}
+
+assert.deepEqual(
+  scriptBodies("<SCRIPT>First</sCrIpT><ScRiPt>Second</SCRIPT>"),
+  ["First", "Second"]
+);
+
 const html = fs.readFileSync("blind-review.html", "utf8");
-const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)];
+const scripts = scriptBodies(html);
 assert.equal(scripts.length, 2);
 assert.match(html, /default-src 'none'/);
 assert.doesNotMatch(html, /https?:\/\/|innerHTML|localStorage|<script[^>]+src=/i);
 const api = {};
-new vm.Script(scripts[0][1]).runInNewContext(api);
-new vm.Script(scripts[1][1]); // Also check syntax of the DOM bindings.
+new vm.Script(scripts[0]).runInNewContext(api);
+new vm.Script(scripts[1]); // Also check syntax of the DOM bindings.
 
 const csv = fs.readFileSync(input, "utf8");
 assert.doesNotMatch(csv, /private_one|private_two|qwen2\.5-0\.5b-instruct-q8_0|qwen2\.5-1\.5b-instruct-q4_k_m/);
