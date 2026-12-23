@@ -7,7 +7,7 @@ const [input, output] = process.argv.slice(2);
 
 // Extract inline scripts from the trusted review template.
 function scriptBodies(html) {
-  const scripts = /<script(?:\s[^>]*)?>([\s\S]*?)<\/script\s*>/gi;
+  const scripts = /<script(?:[\s/][^>]*)?>([\s\S]*?)<\/script(?:[\s/][^>]*)?>/gi;
   return Array.from(html.matchAll(scripts), match => match[1]);
 }
 
@@ -15,6 +15,9 @@ assert.deepEqual(
   scriptBodies("<SCRIPT>First</sCrIpT><ScRiPt>Second</SCRIPT>"),
   ["First", "Second"]
 );
+
+// Browsers still end a script when its closing tag has stray attributes.
+assert.deepEqual(scriptBodies("<script>Only</script\t\n extra>"), ["Only"]);
 
 const html = fs.readFileSync("blind-review.html", "utf8");
 const scripts = scriptBodies(html);
