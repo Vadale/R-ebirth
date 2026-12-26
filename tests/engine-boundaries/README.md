@@ -16,6 +16,16 @@ Upstream corrections: [grammar PR 31153](https://github.com/ggml-org/llama.cpp/p
 backport excludes unrelated parser-depth/common/server changes. No performance
 claim is inferred from the upstream results.
 
+## Granite 4 Vision formatting (D-064)
+
+The same Linux and macOS check compiles the loader's count guard, metadata
+comparison and tensor loop with the bundled formatter, model types and name
+macros. A test-only printf attribute makes argument count and type errors
+fatal at compile time. The test checks the existing integer limit without a
+large allocation, distinct sizes in the diagnostic and all 34 names for each
+of 11 blocks against independently specified keys. It records lookup names
+in place of fetching weights. Model loading is outside this test.
+
 ## Commands and CI routes
 
 `python3 tests/engine-boundaries/check.py --evidence <new-directory>` compiles

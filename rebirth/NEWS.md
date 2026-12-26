@@ -1,5 +1,9 @@
 # relm development version
 
+* Correct tensor name formatting and error reporting when loading a Granite
+  4 Vision projector. Inconsistent layer and offset counts now produce a
+  diagnostic with both sizes.
+
 * `llm_logits()` now displays NUL bytes as U+2400 (SYMBOL FOR NULL). This
   lets R return a full vocabulary containing a byte-zero token while
   preserving token IDs, ranks, logits and probabilities.

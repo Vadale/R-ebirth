@@ -1995,8 +1995,8 @@ struct clip_model_loader {
                         // NOTE: feature_layers loaded in common path as optional
                         get_arr_int(KEY_PROJ_SPATIAL_OFFSETS, hparams.proj_spatial_offsets);
                         if (hparams.feature_layers.size() != hparams.proj_spatial_offsets.size()) {
-                            throw std::runtime_error(string_format("%s: feature_layers.size() %d != proj_spatial_offsets.size() %d",
-                                                                   hparams.feature_layers.size(), hparams.proj_spatial_offsets.size()));
+                            throw std::runtime_error(string_format("%s: feature_layers.size() %zu != proj_spatial_offsets.size() %zu",
+                                                                   __func__, hparams.feature_layers.size(), hparams.proj_spatial_offsets.size()));
                         }
 
                         get_u32(KEY_PROJ_SAMPLE_QUERY_SIDE,  hparams.downsample_query_side);
@@ -3528,8 +3528,10 @@ struct clip_model_loader {
                     // Load separate layerwise and spatial projector tensors
                     const auto projector_count = hparams.feature_layers.size();
                     model.qf_proj_blocks.resize(projector_count);
-                    for (size_t bid = 0; bid < projector_count; ++bid) {
-                        auto & b = model.qf_proj_blocks[bid];
+                    for (size_t i = 0; i < projector_count; ++i) {
+                        auto & b = model.qf_proj_blocks[i];
+                        // get_arr_int bounds feature_layers by INT_MAX. Tensor names use %d.
+                        const int bid = static_cast<int>(i);
 
                         // non-layerwise tensors
                         b.qf_proj_img_pos     = get_tensor(string_format(TN_MULTI_PROJ_IMG_POS,           bid));

@@ -2411,3 +2411,18 @@ is explicit. The first implementation reuses the loaded CPU model and native
 chunked generation. Validate identity, rendering and context admission before
 decoding. Commit only complete turns. Keep existing single-prompt, async,
 image and intervention contracts unchanged. No new dependencies.
+
+## D-064 — Granite 4 Vision projector formatting
+
+Approved 2026-12-23. Keep llama.cpp b10828 and apply local patch 0010.
+The [upstream proposal](https://github.com/ggml-org/llama.cpp/pull/30486)
+identified a missing argument in the size mismatch diagnostic. Supply the
+function name and format both vector sizes as `size_t`. Keep the tensor loop
+and vector index in `size_t`. Only the argument to the shared `%d` name
+formats needs an `int`. The loader's `get_arr_int` rejects feature layer
+counts above `INT_MAX` before resizing.
+
+The model-free engine boundary check exercises the existing limit, the
+diagnostic and all 34 name lookups per block. Keep the public API, numerical
+operations, references and dependencies unchanged. Recheck both fixes at
+the next vendor update before retiring this patch.

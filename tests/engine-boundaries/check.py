@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Model-free regression of the exact bundled grammar, position and index code.
+"""Model-free regression of bundled grammar, projector, position and index code.
 
 Linux and macOS Rust CI run this. Metal arithmetic is evaluated as C++ with
 matching scalar types; this does not execute a GPU kernel or prove GPU support.
@@ -80,6 +80,22 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
         (out / 'grammar.cpp').write_text(preamble + helper + candidates + grammar_test)
 
         clip = read('tools/mtmd/clip.cpp')
+        read('tools/mtmd/clip-impl.h')
+        read('tools/mtmd/clip-model.h')
+        # Exercise the loader's size guard without allocating a large vector.
+        array = segment(clip, '    void get_arr_int(', '        output.resize(n);')
+        _, bound = array.split('const size_t n = gguf_get_arr_n(ctx_gguf.get(), i);')
+        mismatch = segment(clip, 'if (hparams.feature_layers.size() != hparams.proj_spatial_offsets.size())',
+                           'get_u32(KEY_PROJ_SAMPLE_QUERY_SIDE')
+        tensors = segment(clip, 'const auto projector_count = hparams.feature_layers.size();',
+                          '                } break;')
+        granite = Path(__file__).with_name('granite.cpp').read_text()
+        for token, code in [('BOUND', bound), ('MISMATCH', mismatch), ('TENSORS', tensors)]:
+            marker = f'// @{token}@'
+            assert granite.count(marker) == 1, marker
+            granite = granite.replace(marker, code)
+        (out / 'granite.cpp').write_text(granite)
+
         clip = clip[clip.index('// set inputs'):]
         clip = clip[:clip.index('        case PROJECTOR_TYPE_MIMOVL:')]
         image_parts = []
@@ -127,10 +143,11 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
                                     + '\n'.join(structs) + '\n' + metal_test)
         flags = ['-std=c++17','-O1','-g','-fsanitize=address,undefined',
                  '-fno-sanitize-recover=all','-fno-omit-frame-pointer']
-        for name in ['grammar','image','metal']:
+        for name in ['granite','grammar','image','metal']:
+            extra = ['-Werror=format', '-I'+str(vendor/'tools/mtmd')] if name == 'granite' else []
             run(name+'-compile',[args.cxx,*flags,'-I'+str(vendor/'src'),
                 '-I'+str(vendor/'include'),'-I'+str(vendor/'ggml/include'),
-                str(out/(name+'.cpp')),'-o',str(out/name)])
+                *extra,str(out/(name+'.cpp')),'-o',str(out/name)])
             run(name,[str(out/name)],stack=(name=='grammar'))
         state['status']='passed'
     except Exception as error:
@@ -139,7 +156,7 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
         raise
     finally:
         (out/'result.json').write_text(json.dumps(state,indent=2)+'\n')
-    print('PASS grammar, image positions and Metal arithmetic; no model/GPU execution')
+    print('PASS Granite projector formatting, grammar, image positions and Metal arithmetic')
 
 
 if __name__ == '__main__':

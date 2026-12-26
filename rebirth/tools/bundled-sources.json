@@ -1,11 +1,11 @@
 {
   "bundles": {
     "src/llama-sources.tar.xz": {
-      "bytes": 2005056,
+      "bytes": 2005084,
       "files": {
         "llama.cpp/CMakeLists.txt": "2904ff5f58eecf40ccfee5e18f2c9f01d23d5fc149efd005e260ba278d1193f6",
         "llama.cpp/LICENSE": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d",
-        "llama.cpp/VENDORING.md": "4f8216202456ec95a929f3e3a539b14a5f7cbe1a1d8346163189b462441f7fa6",
+        "llama.cpp/VENDORING.md": "1720fec9b851c15a741dc9c147828b305f075404c51d897cc01bda4f0147da14",
         "llama.cpp/cmake/arm64-apple-clang.cmake": "80d01144241c7a45d1c35461aab1256364f8c7e714c3401a8097a567a8179e03",
         "llama.cpp/cmake/arm64-linux-clang.cmake": "feb7bd04443531e2287638c23a8d1873203d72a2da95e03f9c28433b27e24bd1",
         "llama.cpp/cmake/arm64-windows-llvm.cmake": "f0a603529ab01d7f87b9774f6ac6a6998ec660cb975927859917034e1a8f6319",
@@ -467,7 +467,8 @@
         "llama.cpp/patches/0007-gguf-cerrno.diff": "c06566b9eb3de044db9901cadcde46bffd3727263aaf1b9e43ab9a73fe842f43",
         "llama.cpp/patches/0008-engine-boundaries.diff": "e90bd5e2a059b4fef91cc9c9eeab18cbc5c6591490927b77175853ba607a36f3",
         "llama.cpp/patches/0009-standard-header-dependencies.diff": "78105fa208067da8f719532da60c74adb8ce50449a39a869cccd39e0bf9a49ec",
-        "llama.cpp/patches/README.md": "6a5f3fc378b6aefb1077b17a0976efdb5d2601dc5f56b94c75bcba143def48bd",
+        "llama.cpp/patches/0010-granite-format.diff": "9034bb163f8581668c81780d208c3fd1a7403aebb6cb33adc3c4e631bb52770d",
+        "llama.cpp/patches/README.md": "756f446030c48fd83d8f488f16bf014bc1d9dbc692b5700532506932e4ad8550",
         "llama.cpp/patches/verify_vendored_tree.sh": "128550856847cfc483040e4c8f8db59d599f5d89b363fa8fcee850e08f7496de",
         "llama.cpp/src/CMakeLists.txt": "de67b437cfc5b45751e728a550510718a0477c0186e31ed3994d649e143f18f9",
         "llama.cpp/src/llama-adapter.cpp": "ab85827acea9b3e96451e74426b40076d5feb1e842bd2d63ef8dbdf311420f94",
@@ -694,7 +695,7 @@
         "llama.cpp/tools/mtmd/clip-graph.h": "0c04795e22939263ff613226428096fbc0f0739cef34a00c3aa675856b4ba4aa",
         "llama.cpp/tools/mtmd/clip-impl.h": "5946bc4c9a575fdfb2b9858b8762edd10d3630fda90c306568b807acb2eed109",
         "llama.cpp/tools/mtmd/clip-model.h": "f4df467f21eb5ac4954010a3be30f26586ebe7fa77f6000e65a943215be011e2",
-        "llama.cpp/tools/mtmd/clip.cpp": "d2c06fd67a05e7f66c97f6b3e48d3cc738afe90f1d49d837f81ed2d4c36ab8e6",
+        "llama.cpp/tools/mtmd/clip.cpp": "fd10c8aa31739d2be9adcc103b8900e960e8cc2d4fac72560dcb979cede8f639",
         "llama.cpp/tools/mtmd/clip.h": "07b67b04559cd203e389efa9a0399e61abf2a134d8ba14b194b12adaf3aba21a",
         "llama.cpp/tools/mtmd/debug/mtmd-debug.h": "38f6ff31eabd791e5d9233b7b0c8abf0e31297219c4859da2b5899a51e18882f",
         "llama.cpp/tools/mtmd/models/cogvlm.cpp": "6406a79c4b9bbf94e10daffe85c082ce50a7ea1c18bec4537a8930c0b7fa6431",
@@ -774,7 +775,7 @@
         "llama.cpp/vendor/stb/CMakeLists.txt": "e3e1fe4e715be12d736f541f2c3029ab85a919339554ed9fa46e8c3c8e198b5d",
         "llama.cpp/vendor/stb/stb_image.h": "594c2fe35d49488b4382dbfaec8f98366defca819d916ac95becf3e75f4200b3"
       },
-      "sha256": "36efdcee396c614d6dff70b64e544a9d8e37a7150dbf823e11746f92d41eebe5"
+      "sha256": "34fce6a4d697920e8c6c11840e02b5fec348406a79267f5e82032079844f693e"
     },
     "src/rust/vendor.tar.xz": {
       "bytes": 948848,
