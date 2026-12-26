@@ -131,6 +131,27 @@ if (is_windows) {
     "-lrelm-grammar -lmtmd -lvendor-hash -lllama -lggml -lggml-cpu -lggml-base",
     paste("-Wl,--end-group", windows_cxx)
   )
+  # Rust 1.101 uses native TLS. Before 2.44, GNU ld emits incorrect base
+  # relocations for section-relative TLS offsets in the Windows DLL.
+  if (arch == "x86_64" && utils::compareVersion(rustc_version, "1.101.0") >= 0L) {
+    linker <- system("g++ -Wl,--version", intern = TRUE, ignore.stderr = TRUE)
+    pattern <- "^GNU ld .* ([0-9]+\\.[0-9]+).*"
+    bfd <- grep(pattern, linker, value = TRUE)
+    if (length(bfd) == 1L && utils::compareVersion(sub(pattern, "\\1", bfd), "2.44") < 0L) {
+      # Use rustc's host linker even when compiling for a different Rust target.
+      host_lib <- system("rustc --print target-libdir", intern = TRUE)
+      lld_dir <- file.path(dirname(host_lib), "bin", "gcc-ld")
+      if (length(lld_dir) != 1L || !file.exists(file.path(lld_dir, "ld.lld.exe"))) {
+        stop("Windows x64 with Rust >= 1.101 needs GNU ld >= 2.44 or rustc's bundled LLD.",
+             call. = FALSE)
+      }
+      prefix <- paste0(normalizePath(lld_dir, winslash = "/", mustWork = TRUE), "/")
+      prefix <- gsub("$", "$$", shQuote(prefix, type = "sh"), fixed = TRUE)
+      message("Using rustc's bundled LLD for Windows native TLS with ", bfd)
+      # Keep the GCC driver and libraries, but do not pass GCC plugin options to LLD.
+      .llama_libs <- paste(paste0("-B", prefix), "-fuse-ld=lld -fno-use-linker-plugin", .llama_libs)
+    }
+  }
 } else if (is_wasm) {
   # Rust's Emscripten static= links bundle all native archives into librelm.a.
   # Match --print=native-static-libs: only libc++ remains external to that bundle.
@@ -198,7 +219,7 @@ new_txt <- gsub("@CRAN_FLAGS@", .cran_flags, mv_txt) |>
   gsub("@TARGET@", .target, x = _) |>
   gsub("@WINDOWS_TARGET@", .windows_target, x = _, fixed = TRUE) |>
   gsub("@R_STATE_LIB@", .r_state_lib, x = _, fixed = TRUE) |>
-  gsub("@LLAMA_LIBS@", .llama_libs, x = _) |>
+  gsub("@LLAMA_LIBS@", .llama_libs, x = _, fixed = TRUE) |>
   gsub("@PANIC_EXPORTS@", .panic_exports, x = _)
 
 message("Writing `", mv_ofp, "`.")

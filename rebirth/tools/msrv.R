@@ -38,6 +38,7 @@ for (tool in names(floors)) {
          help, call. = FALSE)
   }
   current <- sub(pattern, "\\1", version)
+  if (tool == "rustc") rustc_version <- current
   message("Using ", version)
   if (utils::compareVersion(current, floors[[tool]]) < 0L) {
     stop("Minimum supported ", label, " version is ", floors[[tool]],

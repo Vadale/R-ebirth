@@ -31,7 +31,8 @@ stopifnot(identical(unname(tools::md5sum(file.path("rebirth/src/llama.cpp", orig
 stopifnot(system2("sh", c("-c", shQuote(paste("cd", shQuote(root), "&& sh", shQuote(file.path(repo, "rebirth/cleanup")))))) == 0L,
           !dir.exists(file.path(root, "src/llama.cpp")))
 
-configure_case <- function(vendor, not_cran, windows = FALSE, cmake = NULL, arch = "x86_64", wasm = FALSE) {
+configure_case <- function(vendor, not_cran, windows = FALSE, cmake = NULL, arch = "x86_64", wasm = FALSE,
+                           rust = "1.100.1", linker = "GNU ld (GNU Binutils) 2.43.1", lld = TRUE) {
   directory <- tempfile("configure-", tmpdir = root)
   dir.create(directory)
   dir.create(file.path(directory, "src"))
@@ -70,6 +71,18 @@ configure_case <- function(vendor, not_cran, windows = FALSE, cmake = NULL, arch
     env$R.version <- R.version
     env$R.version$arch <- arch
     env$.Platform$path.sep <- ";"
+    # Model the host rustc distribution even when the target is GNU and the host is MSVC.
+    host <- file.path(directory, "Rust tools", "lib", "rustlib", "x86_64-pc-windows-msvc")
+    dir.create(file.path(host, "bin", "gcc-ld"), recursive = TRUE)
+    if (lld) file.create(file.path(host, "bin", "gcc-ld", "ld.lld.exe"))
+    env$system <- function(command, ...) {
+      switch(command,
+        "rustc --version" = paste("rustc", rust),
+        "cargo --version" = "cargo 1.101.0",
+        "g++ -Wl,--version" = linker,
+        "rustc --print target-libdir" = file.path(host, "lib"),
+        stop("Unexpected Windows tool probe: ", command))
+    }
   }
   if (wasm) {
     # Cross-target fixture: do not inherit the host Windows OS.type/path separator.
@@ -110,6 +123,22 @@ for (arch in c("x86_64", "i386", "i686", "aarch64", "arm64")) {
 }
 unknown <- configure_case(TRUE, "false", TRUE, arch = "unknown")
 stopifnot(inherits(unknown, "error"), grepl("Unsupported Windows R architecture", conditionMessage(unknown)))
+# Rust 1.101 introduced native TLS. Older GNU ld mishandles its offsets.
+link_flags <- function(config) {
+  stopifnot(is.environment(config))
+  grep("^PKG_LIBS =", config$new_txt, value = TRUE)
+}
+tls <- configure_case(TRUE, "false", TRUE, rust = "1.101.0")
+stopifnot(grepl("-fuse-ld=lld", link_flags(tls), fixed = TRUE),
+          grepl("Rust tools/lib/rustlib/x86_64-pc-windows-msvc/bin/gcc-ld/", link_flags(tls), fixed = TRUE))
+for (other in list(win,
+                   configure_case(TRUE, "false", TRUE, rust = "1.101.0", linker = "GNU ld (GNU Binutils) 2.44"),
+                   configure_case(TRUE, "false", TRUE, rust = "1.101.0", linker = "LLD 23.1.1"),
+                   configure_case(TRUE, "false", TRUE, rust = "1.101.0", arch = "arm64"))) {
+  stopifnot(!grepl("-fuse-ld", link_flags(other), fixed = TRUE))
+}
+missing_lld <- configure_case(TRUE, "false", TRUE, rust = "1.101.0", lld = FALSE)
+stopifnot(inherits(missing_lld, "error"), grepl("2.44", conditionMessage(missing_lld), fixed = TRUE))
 wasm <- configure_case(TRUE, "false", wasm = TRUE)
 stopifnot(is.environment(wasm),
           identical(wasm$.target, "--target=wasm32-unknown-emscripten"),
@@ -118,4 +147,4 @@ stopifnot(is.environment(wasm),
           !grepl("stdc|framework| -ldl", wasm$.llama_libs),
           grepl('PANIC="abort"', wasm$.panic_exports, fixed = TRUE))
 unlink(root, recursive = TRUE)
-cat(sprintf("CRAN_CONFIG_PASS cases=16 engine_files=%d native_builds=0 models=0\n", length(original)))
+cat(sprintf("CRAN_CONFIG_PASS cases=21 engine_files=%d native_builds=0 models=0\n", length(original)))
