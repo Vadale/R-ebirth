@@ -1,5 +1,13 @@
 # relm development version
 
+* On Windows x64, use the linker bundled with Rust for source builds with
+  Rust 1.101 or later and GNU ld older than 2.44. This avoids a crash when
+  R loads the package DLL during installation.
+
+* Correct tensor name formatting and error reporting when loading a Granite
+  4 Vision projector. Inconsistent layer and offset counts now produce a
+  diagnostic with both sizes.
+
 * `llm_logits()` now displays NUL bytes as U+2400 (SYMBOL FOR NULL). This
   lets R return a full vocabulary containing a byte-zero token while
   preserving token IDs, ranks, logits and probabilities.

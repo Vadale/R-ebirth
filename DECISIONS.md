@@ -2411,3 +2411,32 @@ is explicit. The first implementation reuses the loaded CPU model and native
 chunked generation. Validate identity, rendering and context admission before
 decoding. Commit only complete turns. Keep existing single-prompt, async,
 image and intervention contracts unchanged. No new dependencies.
+
+## D-064 — Granite 4 Vision projector formatting
+
+Approved 2026-12-23. Keep llama.cpp b10828 and apply local patch 0010.
+The [upstream proposal](https://github.com/ggml-org/llama.cpp/pull/30486)
+identified a missing argument in the size mismatch diagnostic. Supply the
+function name and format both vector sizes as `size_t`. Keep the tensor loop
+and vector index in `size_t`. Only the argument to the shared `%d` name
+formats needs an `int`. The loader's `get_arr_int` rejects feature layer
+counts above `INT_MAX` before resizing.
+
+The model-free engine boundary check exercises the existing limit, the
+diagnostic and all 34 name lookups per block. Keep the public API, numerical
+operations, references and dependencies unchanged. Recheck both fixes at
+the next vendor update before retiring this patch.
+
+## D-065 — Windows x64 DLL linking with Rust native TLS
+
+The Windows production build linked but crashed during wrapper generation
+on both initial revisions of PR #114. The same runner image and R release
+had passed with Rust 1.100.1. [Rust 1.101 introduced native TLS](https://github.com/rust-lang/rust/pull/159021)
+on Windows GNU targets. [Older GNU linkers](https://github.com/rust-lang/rust/pull/156819)
+emit incorrect base relocations for section-relative offsets.
+
+For Windows x64 with Rust 1.101 or later and GNU ld before 2.44, direct
+the final Rtools C++ link to the host rustc distribution's LLD. If it is
+absent, diagnose the incompatible tools before compilation. Keep the
+target, archives, standard libraries, Rust minimum, security flags and
+actual R installation check. Retain the default linker on other builds.

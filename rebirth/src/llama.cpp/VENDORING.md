@@ -17,7 +17,7 @@ from `../rust/rebirth-llm/build.rs` via the `cmake` build-dependency.
 | Upstream release tarball | `https://github.com/ggml-org/llama.cpp/archive/refs/tags/b10828.tar.gz` |
 | Release tarball SHA256 | `da0a960b36505081df726d35552ae71e84c5b7da313d41d9c52055f0d85b0247` |
 | Pruned tree SHA256 (pre-patch) | `e89c0d0b00b6d31cccf55ff5463a06455617341c15b966d5daeda89fb03b27b5` |
-| Pruned tree SHA256 (post-patch) | `3a135fc2afc1570c52abd034b44934f3f2fe9678714551abaab37066dfe4492a` |
+| Pruned tree SHA256 (post-patch) | `6a692b069ba9cbf5d419816decc4943d70f9f0e45203a0b247db234ffbe5ac12` |
 
 D-032 advances b9726 to b10828 (commit
 `3ad1ba7336986d98592d3e28cafd1a406715351f`) for native Spark 2.5 support.
@@ -216,3 +216,10 @@ taps and numerical operations are unchanged. See
 `tests/cran/README-engine-headers.md` for actual-source compilation and fixed
 constructor cases. Full libc++23 engine compilation is a separate acceptance
 scope; this declaration-only change does not require model replay.
+
+## D-064 — Granite 4 Vision projector formatting
+
+Patch 0010 corrects the layer count diagnostic and the type of the block
+ID passed to the tensor name formats in `tools/mtmd/clip.cpp`. The b10828
+pin, upstream archive and pre-patch tree are unchanged. See
+`tests/engine-boundaries/README.md` for the model-free regression.

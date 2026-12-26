@@ -53,3 +53,7 @@ WP5 ablation hook is the project's first vendored patch.
   allocation and integer-conversion calls are qualified. This preserves behavior
   and supports libc++23 without restoring removed transitive includes or changing
   compiler flags. See `tests/cran/README-engine-headers.md` for the regression.
+
+- `0010-granite-format.diff` (D-064) supplies the missing function name and
+  correctly typed sizes in the Granite 4 Vision diagnostic. The second hunk
+  passes bounded block IDs as `int` to the shared tensor name formats.
