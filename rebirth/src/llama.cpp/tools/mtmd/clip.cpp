@@ -4432,7 +4432,28 @@ static std::vector<c2w_state_slot> list_gen_state_slots(const clip_hparams & hpa
 
 bool clip_encode(struct clip_ctx * ctx, struct clip_encode_params * params) {
     const clip_image_f32_batch & imgs = *params->imgs;
-    int n_batch_cur = imgs.entries.size();
+    size_t rgb_stride = 0;
+    if (!imgs.is_audio) {
+        const size_t count = imgs.entries.size();
+        if (count == 0 || count > INT32_MAX) {
+            throw std::runtime_error("invalid RGB batch size");
+        }
+        // Check the processed grid before warmup. Keep each image in the signed
+        // element range and ensure the complete batch fits the staging vector.
+        const int nx = imgs.entries.front().nx();
+        const int ny = imgs.entries.front().ny();
+        const size_t limit = std::min<size_t>(INT32_MAX, std::vector<float>().max_size() / count);
+        if (nx <= 0 || ny <= 0 || static_cast<size_t>(nx) > limit / 3 / ny) {
+            throw std::runtime_error("invalid or oversized RGB dimensions");
+        }
+        rgb_stride = static_cast<size_t>(nx) * ny * 3;
+        for (const auto & img : imgs.entries) {
+            if (img.nx() != nx || img.ny() != ny || img.get_ro_buf().size() != rgb_stride) {
+                throw std::runtime_error("inconsistent RGB input shape or buffer size");
+            }
+        }
+    }
+    const int n_batch_cur = static_cast<int>(imgs.entries.size());
 
     // [QWEN_VIDEO] for video models, the batch dimension is used as temporal dimension for merged frames
     if (!ctx->support_batch && n_batch_cur > clip_model_n_temporal_merge(ctx)) {
@@ -4540,11 +4561,7 @@ bool clip_encode(struct clip_ctx * ctx, struct clip_encode_params * params) {
 
     // set input pixel values
     if (!imgs.is_audio) {
-        size_t nelem = 0;
-        for (const auto & img : imgs.entries) {
-            nelem += img.nx() * img.ny() * 3;
-        }
-        std::vector<float> inp_raw(nelem);
+        std::vector<float> inp_raw(rgb_stride * imgs.entries.size());
 
         // layout of data (note: the channel dim is unrolled to better visualize the layout):
         //
@@ -4558,25 +4575,16 @@ bool clip_encode(struct clip_ctx * ctx, struct clip_encode_params * params) {
         //   ──────┘ x B
 
         // IMPORTANT: [QWEN_VIDEO] the batch dim is currently used for temporal dim in Qwen-VL models
-        // All entries must have the same spatial size (enforced by can_batch_with() during merging)
-        {
-            const int nx = imgs.entries[0].nx();
-            const int ny = imgs.entries[0].ny();
-            const int n  = nx * ny;
-
-            for (int b = 0; b < n_batch_cur; b++) {
-                LOG_DBG("%s: copying image %d/%d to input buffer (nx=%d, ny=%d)\n", __func__, b+1, n_batch_cur, nx, ny);
-                const auto & buf = imgs.entries[b].get_ro_buf();
-                float * batch_entry = inp_raw.data() + b * (3*n);
-                for (int y = 0; y < ny; y++) {
-                    for (int x = 0; x < nx; x++) {
-                        size_t base_src = 3*(y * nx + x);
-                        size_t base_dst =    y * nx + x;
-                        batch_entry[      base_dst] = buf[base_src    ];
-                        batch_entry[1*n + base_dst] = buf[base_src + 1];
-                        batch_entry[2*n + base_dst] = buf[base_src + 2];
-                    }
-                }
+        const size_t pixels = rgb_stride / 3;
+        for (int b = 0; b < n_batch_cur; b++) {
+            const auto & img = imgs.entries[b];
+            LOG_DBG("%s: copying image %d/%d to input buffer (nx=%d, ny=%d)\n", __func__, b+1, n_batch_cur, img.nx(), img.ny());
+            const auto & buf = img.get_ro_buf();
+            float * batch_entry = inp_raw.data() + b * rgb_stride;
+            for (size_t i = 0; i < pixels; i++) {
+                batch_entry[             i] = buf[3*i    ];
+                batch_entry[    pixels + i] = buf[3*i + 1];
+                batch_entry[2 * pixels + i] = buf[3*i + 2];
             }
         }
         set_input_f32("inp_raw", inp_raw);

@@ -17,7 +17,7 @@ from `../rust/rebirth-llm/build.rs` via the `cmake` build-dependency.
 | Upstream release tarball | `https://github.com/ggml-org/llama.cpp/archive/refs/tags/b10828.tar.gz` |
 | Release tarball SHA256 | `da0a960b36505081df726d35552ae71e84c5b7da313d41d9c52055f0d85b0247` |
 | Pruned tree SHA256 (pre-patch) | `e89c0d0b00b6d31cccf55ff5463a06455617341c15b966d5daeda89fb03b27b5` |
-| Pruned tree SHA256 (post-patch) | `7be18e143a647031c6b055564de9898eb574321f80cb161f5897ed9da137e024` |
+| Pruned tree SHA256 (post-patch) | `f701ff27892eaff42208da6122c115151c7b76b34cbea8359a0bde1cb7097df9` |
 
 D-032 advances b9726 to b10828 (commit
 `3ad1ba7336986d98592d3e28cafd1a406715351f`) for native Spark 2.5 support.
@@ -230,3 +230,10 @@ Patch 0011 checks the dense window mask shape before graph reservation in
 `tools/mtmd/clip.cpp` and uses `size_t` for allocation and indexing. See
 `tests/engine-boundaries/README.md`. The b10828 pin, release archive and
 pre-patch tree are unchanged.
+
+## D-067 — RGB input sizing
+
+Patch 0012 validates processed RGB batches in `tools/mtmd/clip.cpp` and uses
+one checked stride for allocation and planar copying. The b10828 pin,
+upstream archive and pre-patch tree are unchanged. See
+`tests/engine-boundaries/README.md` for the regression.

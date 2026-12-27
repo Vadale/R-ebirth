@@ -61,3 +61,7 @@ WP5 ablation hook is the project's first vendored patch.
 - `0011-minicpm-window-mask.diff` (D-066) checks the MiniCPM-V 4.6 dense
   mask before graph reservation and uses `size_t` for its allocation and
   offsets. Merge factor 2 skips the mask.
+
+- `0012-rgb-input.diff` (D-067) validates the dimensions and buffer sizes
+  of processed RGB images before graph construction. Allocation and planar
+  copying use the same checked stride in float elements.
