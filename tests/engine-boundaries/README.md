@@ -37,6 +37,17 @@ square grids check every float against independent four-token membership.
 Merge factor 2 must bypass the dense mask and its size limit. These tests
 exercise native code without loading projector weights or running a GPU.
 
+## RGB image staging (D-067)
+
+The Linux and macOS jobs compile the batch checks and pixel copy from
+`clip_encode` with the bundled image types. Hand-written expected planes
+cover row order, channels and two consecutive images. A separate case
+checks that audio bypasses both RGB blocks. Small buffers and placeholders
+exercise the signed size boundary without a large allocation. Rejection
+cases also cover empty batches, invalid axes, swapped dimensions with equal
+pixel counts, and short or long backing buffers. They stop before graph
+construction. The fixture captures the upload without running a model.
+
 ## Commands and CI routes
 
 `python3 tests/engine-boundaries/check.py --evidence <new-directory>` compiles

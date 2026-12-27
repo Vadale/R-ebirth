@@ -2456,3 +2456,19 @@ Keep the four-token blocks, fill values and mask-free path unchanged.
 The model-free engine boundary check exercises both paths. No change to
 dependencies, reference data or the public interface. Reassess the check
 and the input layout at the next vendor update.
+
+## D-067 — RGB input sizing in the vision encoder
+
+Approved 2026-12-27. Keep llama.cpp b10828 and apply local patch 0012.
+The decoder's raw image limits precede projector-specific resizing.
+At the entrance to `clip_encode`, validate the processed RGB batch before
+warmup or graph construction. The tensor and copy use one shared grid.
+Require matching positive dimensions and exactly three floats per pixel.
+
+Retain the previous signed element range per image and check the whole
+batch against the vector's capacity by division before multiplication.
+Use one stride in float elements for allocation and indexing. This checks
+representability, without guaranteeing available memory. Preserve batch
+order, channel planes, audio handling and the existing error paths. Keep
+the model-free regression when reassessing the patch at the next vendor
+update. No dependency, model pin, public interface or reference changes.

@@ -1,5 +1,9 @@
 # relm development version
 
+* Check processed RGB dimensions and buffer lengths before vision encoding.
+  Inconsistent or oversized image batches now return an error before
+  constructing the inference graph.
+
 * Check the MiniCPM-V 4.6 vision window mask before reserving its graph.
   Unsupported mask dimensions now return an error through the existing
   projector, embedding or generation path. Merge factor 2 skips this mask.

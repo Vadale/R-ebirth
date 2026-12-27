@@ -96,6 +96,17 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
             granite = granite.replace(marker, code)
         (out / 'granite.cpp').write_text(granite)
 
+        start = 'const clip_image_f32_batch & imgs = *params->imgs;'
+        admission = segment(clip, start, '// [QWEN_VIDEO] for video models')[len(start):]
+        upload = segment(clip, '// set input pixel values',
+                         '} else if (params->gen_process != CLIP_GEN_PROCESS_GEN_WAV)') + '}'
+        rgb = Path(__file__).with_name('rgb.cpp').read_text()
+        for token, code in [('ADMISSION', admission), ('UPLOAD', upload)]:
+            marker = f'// @{token}@'
+            assert rgb.count(marker) == 1, marker
+            rgb = rgb.replace(marker, code)
+        (out / 'rgb.cpp').write_text(rgb)
+
         builder = segment(clip, 'static std::unique_ptr<clip_graph> clip_get_graph_builder(',
                           'builder = std::make_unique<clip_graph_minicpmv4_6>')
         preflight = builder.split('case PROJECTOR_TYPE_MINICPMV4_6:')[1].split('{', 1)[1]
@@ -156,8 +167,8 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
                                     + '\n'.join(structs) + '\n' + metal_test)
         flags = ['-std=c++17','-O1','-g','-fsanitize=address,undefined',
                  '-fno-sanitize-recover=all','-fno-omit-frame-pointer']
-        for name in ['minicpm','granite','grammar','image','metal']:
-            extra = ['-Werror=format', '-I'+str(vendor/'tools/mtmd')] if name in ('granite', 'minicpm') else []
+        for name in ['rgb','minicpm','granite','grammar','image','metal']:
+            extra = ['-Werror=format', '-I'+str(vendor/'tools/mtmd')] if name in ('granite', 'minicpm', 'rgb') else []
             run(name+'-compile',[args.cxx,*flags,'-I'+str(vendor/'src'),
                 '-I'+str(vendor/'include'),'-I'+str(vendor/'ggml/include'),
                 *extra,str(out/(name+'.cpp')),'-o',str(out/name)])
@@ -169,7 +180,7 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
         raise
     finally:
         (out/'result.json').write_text(json.dumps(state,indent=2)+'\n')
-    print('PASS MiniCPM-V window mask, Granite projector formatting, grammar, image positions and Metal arithmetic')
+    print('PASS RGB staging, MiniCPM-V window mask, Granite projector formatting, grammar, image positions and Metal arithmetic')
 
 
 if __name__ == '__main__':
