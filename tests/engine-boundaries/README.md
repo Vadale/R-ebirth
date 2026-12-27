@@ -26,6 +26,17 @@ large allocation, distinct sizes in the diagnostic and all 34 names for each
 of 11 blocks against independently specified keys. It records lookup names
 in place of fetching weights. Model loading is outside this test.
 
+## MiniCPM-V 4.6 window mask (D-066)
+
+The same Linux and macOS jobs extract the check before graph construction
+and the complete 4.6 input branch. Placeholder images exercise admission on
+both sides of the signed element limit without allocating pixels or masks.
+They also cover empty grids, the per-axis bucket capacity and a class token
+that would disagree with the graph's patch count. Small rectangular and
+square grids check every float against independent four-token membership.
+Merge factor 2 must bypass the dense mask and its size limit. These tests
+exercise native code without loading projector weights or running a GPU.
+
 ## Commands and CI routes
 
 `python3 tests/engine-boundaries/check.py --evidence <new-directory>` compiles

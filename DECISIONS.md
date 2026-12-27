@@ -2440,3 +2440,19 @@ the final Rtools C++ link to the host rustc distribution's LLD. If it is
 absent, diagnose the incompatible tools before compilation. Keep the
 target, archives, standard libraries, Rust minimum, security flags and
 actual R installation check. Retain the default linker on other builds.
+
+## D-066 — MiniCPM-V 4.6 window mask
+
+Approved 2026-12-27. Apply local patch 0011 on llama.cpp b10828. In the
+4.6 path with merge factor 4, the graph reserves a square float mask
+before the encoder fills it. Check the processed patch grid in their
+common builder, including warmup. Its axes must fit the position buckets
+and the graph expects patches only. Bound the square by division using the
+existing signed element range and the host vector capacity. This preserves
+the previously representable range without promising available memory.
+Use size_t for both the element count and the offsets.
+
+Keep the four-token blocks, fill values and mask-free path unchanged.
+The model-free engine boundary check exercises both paths. No change to
+dependencies, reference data or the public interface. Reassess the check
+and the input layout at the next vendor update.
