@@ -17,7 +17,7 @@ the full prune manifest and reproduction steps) is
 | License | MIT (reproduced in the repo-root `NOTICE`) |
 | Release tarball SHA256 | `da0a960b36505081df726d35552ae71e84c5b7da313d41d9c52055f0d85b0247` |
 | Pruned tree SHA256 (pre-patch) | `e89c0d0b00b6d31cccf55ff5463a06455617341c15b966d5daeda89fb03b27b5` |
-| Pruned tree SHA256 (post-patch) | `6a692b069ba9cbf5d419816decc4943d70f9f0e45203a0b247db234ffbe5ac12` |
+| Pruned tree SHA256 (post-patch) | `7be18e143a647031c6b055564de9898eb574321f80cb161f5897ed9da137e024` |
 
 The snapshot includes the multimodal library sources (`tools/mtmd/` +
 `vendor/stb/stb_image.h` + `vendor/miniaudio/miniaudio.h` + `vendor/hash/`),
@@ -73,3 +73,10 @@ Patch 0010 corrects the layer count diagnostic and the type of the block
 ID passed to the tensor name formats in `tools/mtmd/clip.cpp`. The b10828
 pin, upstream archive and pre-patch tree are unchanged. See
 `tests/engine-boundaries/README.md` for the model-free regression.
+
+## D-066 — MiniCPM-V 4.6 window mask
+
+Patch 0011 checks the dense window mask shape before graph reservation in
+`tools/mtmd/clip.cpp` and uses `size_t` for allocation and indexing. See
+`tests/engine-boundaries/README.md`. The b10828 pin, release archive and
+pre-patch tree are unchanged.

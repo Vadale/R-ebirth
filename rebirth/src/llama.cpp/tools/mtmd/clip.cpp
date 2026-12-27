@@ -1002,6 +1002,21 @@ static std::unique_ptr<clip_graph> clip_get_graph_builder(clip_ctx * ctx, const 
             } break;
         case PROJECTOR_TYPE_MINICPMV4_6:
             {
+                // Validate the dense mask before either warmup or encoding reserves the graph.
+                const auto & hp = ctx->model.hparams;
+                if (hp.n_merge != 2) {
+                    const int cols = img.nx() / hp.patch_size;
+                    const int rows = img.ny() / hp.patch_size;
+                    // The graph uses patches only. The encoder has 1024 position buckets per axis.
+                    if (ctx->model.class_embedding || cols <= 0 || rows <= 0 || cols > 1024 || rows > 1024) {
+                        throw std::runtime_error("MiniCPM-V 4.6: invalid window mask grid");
+                    }
+                    const size_t side = static_cast<size_t>(cols) * rows;
+                    const size_t limit = std::min<size_t>(INT32_MAX, std::vector<float>().max_size());
+                    if (side > limit / side) {
+                        throw std::runtime_error("MiniCPM-V 4.6: window mask is too large");
+                    }
+                }
                 builder = std::make_unique<clip_graph_minicpmv4_6>(ctx, img);
             } break;
         case PROJECTOR_TYPE_INTERNVL:
@@ -4747,11 +4762,12 @@ bool clip_encode(struct clip_ctx * ctx, struct clip_encode_params * params) {
                     // block-diagonal attention mask: tokens in the same 4-token
                     // window attend to each other (mask = 0), all other positions
                     // are masked out (-inf). matches the window-major reorder above.
-                    std::vector<float> window_mask_data(n_pos * n_pos, std::numeric_limits<float>::lowest());
-                    for (int wi = 0; wi < n_pos / 4; wi++) {
+                    const size_t side = static_cast<size_t>(n_pos);
+                    std::vector<float> window_mask_data(side * side, std::numeric_limits<float>::lowest());
+                    for (size_t wi = 0; wi < side / 4; wi++) {
                         for (int i = 0; i < 4; i++) {
                             for (int j = 0; j < 4; j++) {
-                                window_mask_data[(wi*4 + i) * n_pos + (wi*4 + j)] = 0.0f;
+                                window_mask_data[(wi*4 + i) * side + (wi*4 + j)] = 0.0f;
                             }
                         }
                     }

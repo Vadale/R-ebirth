@@ -1,5 +1,9 @@
 # relm development version
 
+* Check the MiniCPM-V 4.6 vision window mask before reserving its graph.
+  Unsupported mask dimensions now return an error through the existing
+  projector, embedding or generation path. Merge factor 2 skips this mask.
+
 * On Windows x64, use the linker bundled with Rust for source builds with
   Rust 1.101 or later and GNU ld older than 2.44. This avoids a crash when
   R loads the package DLL during installation.

@@ -57,3 +57,7 @@ WP5 ablation hook is the project's first vendored patch.
 - `0010-granite-format.diff` (D-064) supplies the missing function name and
   correctly typed sizes in the Granite 4 Vision diagnostic. The second hunk
   passes bounded block IDs as `int` to the shared tensor name formats.
+
+- `0011-minicpm-window-mask.diff` (D-066) checks the MiniCPM-V 4.6 dense
+  mask before graph reservation and uses `size_t` for its allocation and
+  offsets. Merge factor 2 skips the mask.

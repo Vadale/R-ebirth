@@ -96,8 +96,21 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
             granite = granite.replace(marker, code)
         (out / 'granite.cpp').write_text(granite)
 
+        builder = segment(clip, 'static std::unique_ptr<clip_graph> clip_get_graph_builder(',
+                          'builder = std::make_unique<clip_graph_minicpmv4_6>')
+        preflight = builder.split('case PROJECTOR_TYPE_MINICPMV4_6:')[1].split('{', 1)[1]
         clip = clip[clip.index('// set inputs'):]
         clip = clip[:clip.index('        case PROJECTOR_TYPE_MIMOVL:')]
+        inputs = segment(clip, '        case PROJECTOR_TYPE_MINICPMV4_6:',
+                         '        case PROJECTOR_TYPE_QWEN2VL:')
+        inputs = inputs[inputs.index('{'):inputs.rindex('} break;') + 1]
+        minicpm = Path(__file__).with_name('minicpm.cpp').read_text()
+        for token, code in [('PREFLIGHT', preflight), ('INPUTS', inputs)]:
+            marker = f'// @{token}@'
+            assert minicpm.count(marker) == 1, marker
+            minicpm = minicpm.replace(marker, code)
+        (out / 'minicpm.cpp').write_text(minicpm)
+
         image_parts = []
         for tag, end, name in [('QWEN2VL', 'STEP3VL', 'qwen'),
                                ('PADDLEOCR', 'MINIMAX_M3', 'paddle')]:
@@ -143,8 +156,8 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
                                     + '\n'.join(structs) + '\n' + metal_test)
         flags = ['-std=c++17','-O1','-g','-fsanitize=address,undefined',
                  '-fno-sanitize-recover=all','-fno-omit-frame-pointer']
-        for name in ['granite','grammar','image','metal']:
-            extra = ['-Werror=format', '-I'+str(vendor/'tools/mtmd')] if name == 'granite' else []
+        for name in ['minicpm','granite','grammar','image','metal']:
+            extra = ['-Werror=format', '-I'+str(vendor/'tools/mtmd')] if name in ('granite', 'minicpm') else []
             run(name+'-compile',[args.cxx,*flags,'-I'+str(vendor/'src'),
                 '-I'+str(vendor/'include'),'-I'+str(vendor/'ggml/include'),
                 *extra,str(out/(name+'.cpp')),'-o',str(out/name)])
@@ -156,7 +169,7 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
         raise
     finally:
         (out/'result.json').write_text(json.dumps(state,indent=2)+'\n')
-    print('PASS Granite projector formatting, grammar, image positions and Metal arithmetic')
+    print('PASS MiniCPM-V window mask, Granite projector formatting, grammar, image positions and Metal arithmetic')
 
 
 if __name__ == '__main__':
