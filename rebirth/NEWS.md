@@ -1,5 +1,9 @@
 # relm development version
 
+* Native calls now require registered symbol objects. The public R functions
+  already use these objects. Direct calls to internal routines by name are
+  no longer supported.
+
 * Check processed RGB dimensions and buffer lengths before vision encoding.
   Inconsistent or oversized image batches now return an error before
   constructing the inference graph.
