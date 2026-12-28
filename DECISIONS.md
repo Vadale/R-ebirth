@@ -2488,3 +2488,21 @@ availability. Keep pooling, layout, cache indices and floating-point
 operations unchanged. No API, dependency, model or reference changes.
 Reassess both calculations at the next vendor update and keep the
 model-free regression.
+
+## D-069 — KV value index count
+
+Approved 2026-12-28. Keep llama.cpp b10828 and apply local patch 0014.
+A transposed value cache needs one index per token and grouped value
+element. The writer uses a wide row width, but the tensor builder
+multiplied two 32-bit counts before passing the result to ggml.
+
+Widen the product before multiplication and retain one index per token
+for the ordinary layout. Check that the I64 bytes and alignment fit in
+`size_t` before tensor creation. Convert overflow to graph failure inside
+the engine and handle a missing graph during reservation and training.
+The decode path already handles graph failure. This check covers the
+index tensor size. Memory availability still depends on the backend.
+
+Keep index order, attention, public APIs, dependencies and reference
+data unchanged. Recheck the builder and its callers at the next vendor
+update and retain the model-free regression.

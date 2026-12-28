@@ -1419,13 +1419,15 @@ ggml_tensor * llama_kv_cache::build_input_k_idxs(ggml_context * ctx, const llama
 ggml_tensor * llama_kv_cache::build_input_v_idxs(ggml_context * ctx, const llama_ubatch & ubatch) const {
     const uint32_t n_tokens = ubatch.n_tokens;
 
-    ggml_tensor * v_idxs;
-
-    if (!v_trans) {
-        v_idxs = ggml_new_tensor_1d(ctx, GGML_TYPE_I64, n_tokens);
-    } else {
-        v_idxs = ggml_new_tensor_1d(ctx, GGML_TYPE_I64, n_tokens*hparams.n_embd_v_gqa_max());
+    // Match set_input_v_idxs: one index per token, or per V element when transposed.
+    const uint64_t n_idxs = uint64_t(n_tokens) * (v_trans ? hparams.n_embd_v_gqa_max() : 1);
+    // Fitting the aligned I64 storage also bounds the signed tensor extent.
+    constexpr size_t max_bytes = std::numeric_limits<size_t>::max() - (GGML_MEM_ALIGN - 1);
+    if (n_idxs > max_bytes / sizeof(int64_t)) {
+        throw std::overflow_error("KV value index tensor is too large");
     }
+
+    ggml_tensor * v_idxs = ggml_new_tensor_1d(ctx, GGML_TYPE_I64, int64_t(n_idxs));
 
     ggml_set_input(v_idxs);
 

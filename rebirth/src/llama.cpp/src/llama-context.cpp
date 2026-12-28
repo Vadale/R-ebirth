@@ -2477,6 +2477,9 @@ ggml_cgraph * llama_context::graph_reserve(
     auto * gf = model.build_graph(gparams);
 
     this->n_outputs = save_n_outputs;
+    if (!gf) {
+        return nullptr;
+    }
 
     // initialize scheduler with the specified graph
     if (split_only) {
@@ -3553,6 +3556,9 @@ void llama_context::opt_epoch_iter(
             res->reset();
 
             auto * gf = model.build_graph(gparams);
+            if (!gf) {
+                return;
+            }
 
             struct ggml_context * ctx_compute_opt;
             {
