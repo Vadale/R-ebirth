@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Model-free regression of bundled embedding, grammar, projector, position and index code.
+"""Model-free regression of bundled KV, embedding, grammar, projector, position and index code.
 
 Linux and macOS Rust CI run this. Metal arithmetic is evaluated as C++ with
 matching scalar types; this does not execute a GPU kernel or prove GPU support.
@@ -59,6 +59,21 @@ def main():
         return result
 
     try:
+        cache = read('src/llama-kv-cache.cpp')
+        slots = segment(read('src/llama-kv-cache.h'), '    struct slot_info {', '    using slot_info_vec_t')
+        builder = segment(cache, 'ggml_tensor * llama_kv_cache::build_input_v_idxs(',
+                          'ggml_tensor * llama_kv_cache::build_input_k_rot(')
+        writer = segment(cache, 'void llama_kv_cache::set_input_v_idxs(',
+                         'void llama_kv_cache::set_input_k_shift(')
+        graph = segment(read('src/llama-model.cpp'), 'ggml_cgraph * llama_model::build_graph(',
+                        '    // add on pooling layer').split('{', 1)[1]
+        kv = Path(__file__).with_name('kv.cpp').read_text()
+        for marker, code in [('// @SLOTS@', slots), ('// @BUILD@', builder),
+                             ('// @WRITE@', writer), ('// @GRAPH@', graph)]:
+            assert kv.count(marker) == 1, marker
+            kv = kv.replace(marker, code)
+        (out / 'kv.cpp').write_text(kv)
+
         context = read('src/llama-context.cpp')
         decode = segment(context, 'int llama_context::decode(', 'uint32_t llama_context::output_reserve(')
         copy = segment(decode, '// extract token embeddings', '                    } break;')
@@ -179,7 +194,7 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
                                     + '\n'.join(structs) + '\n' + metal_test)
         flags = ['-std=c++17','-O1','-g','-fsanitize=address,undefined',
                  '-fno-sanitize-recover=all','-fno-omit-frame-pointer']
-        for name in ['embedding','rgb','minicpm','granite','grammar','image','metal']:
+        for name in ['kv','embedding','rgb','minicpm','granite','grammar','image','metal']:
             extra = ['-Werror=format', '-I'+str(vendor/'tools/mtmd')] if name in ('granite', 'minicpm', 'rgb') else []
             run(name+'-compile',[args.cxx,*flags,'-I'+str(vendor/'src'),
                 '-I'+str(vendor/'include'),'-I'+str(vendor/'ggml/include'),
@@ -192,7 +207,7 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
         raise
     finally:
         (out/'result.json').write_text(json.dumps(state,indent=2)+'\n')
-    print('PASS embedding copy, RGB staging, MiniCPM-V window mask, Granite projector formatting, grammar, image positions and Metal arithmetic')
+    print('PASS KV indices, embedding copy, RGB staging, MiniCPM-V window mask, Granite projector formatting, grammar, image positions and Metal arithmetic')
 
 
 if __name__ == '__main__':

@@ -1,5 +1,8 @@
 # relm development version
 
+* Preserve the full index count for transposed KV caches and reject
+  oversized index tensors before allocation.
+
 * Compute the full byte count when copying per-token embeddings during
   decoding. Reject unrepresentable logits and embedding buffer sizes
   before allocation.

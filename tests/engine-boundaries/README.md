@@ -58,6 +58,17 @@ sides of the combined logits and embedding byte limit and a logits-only
 call. The fixture uses 12 floats on a 64-bit host. It does not allocate
 the large buffers, load weights or execute a GPU kernel.
 
+## KV value indices (D-069)
+
+Linux and macOS compile the V index builder and writer from
+`llama-kv-cache.cpp`, the slot layout and the graph error handler.
+A recording allocator checks counts at and above 2^32 indices and
+both sides of the I64 storage limit on 64-bit hosts. Rejected sizes
+must stop graph construction before tensor creation. Small, reordered
+streams check every index in both layouts, including a valid call
+after failure. The fixture never allocates the large tensors or loads
+weights.
+
 ## Commands and CI routes
 
 `python3 tests/engine-boundaries/check.py --evidence <new-directory>` compiles

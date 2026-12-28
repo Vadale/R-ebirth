@@ -69,3 +69,7 @@ WP5 ablation hook is the project's first vendored patch.
 - `0013-embedding-copy.diff` (D-068) checks the byte range for logits
   and token embeddings before reserving output space and computes the
   unpooled decode copy length in `size_t` from the first factor.
+
+- `0014-kv-index.diff` (D-069) computes the V index count in 64 bits,
+  checks aligned I64 storage and propagates failure through graph
+  construction before calling the scheduler or optimizer.
