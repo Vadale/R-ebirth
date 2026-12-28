@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Model-free regression of bundled grammar, projector, position and index code.
+"""Model-free regression of bundled embedding, grammar, projector, position and index code.
 
 Linux and macOS Rust CI run this. Metal arithmetic is evaluated as C++ with
 matching scalar types; this does not execute a GPU kernel or prove GPU support.
@@ -59,6 +59,18 @@ def main():
         return result
 
     try:
+        context = read('src/llama-context.cpp')
+        decode = segment(context, 'int llama_context::decode(', 'uint32_t llama_context::output_reserve(')
+        copy = segment(decode, '// extract token embeddings', '                    } break;')
+        # Take the preflight between the T5 output selection and buffer sizing.
+        reserve = segment(context, 'uint32_t llama_context::output_reserve(', '    size_t backend_float_count')
+        reserve = reserve.split('\n    }\n', 1)[1]
+        embedding = Path(__file__).with_name('embedding.cpp').read_text()
+        for marker, code in [('// @COPY@', copy), ('// @RESERVE@', reserve)]:
+            assert embedding.count(marker) == 1, marker
+            embedding = embedding.replace(marker, code)
+        (out / 'embedding.cpp').write_text(embedding)
+
         grammar = read('src/llama-grammar.cpp')
         read('src/llama-grammar.h')
         helper = segment(grammar, 'static bool llama_grammar_is_end_of_sequence(',
@@ -167,7 +179,7 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
                                     + '\n'.join(structs) + '\n' + metal_test)
         flags = ['-std=c++17','-O1','-g','-fsanitize=address,undefined',
                  '-fno-sanitize-recover=all','-fno-omit-frame-pointer']
-        for name in ['rgb','minicpm','granite','grammar','image','metal']:
+        for name in ['embedding','rgb','minicpm','granite','grammar','image','metal']:
             extra = ['-Werror=format', '-I'+str(vendor/'tools/mtmd')] if name in ('granite', 'minicpm', 'rgb') else []
             run(name+'-compile',[args.cxx,*flags,'-I'+str(vendor/'src'),
                 '-I'+str(vendor/'include'),'-I'+str(vendor/'ggml/include'),
@@ -180,7 +192,7 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
         raise
     finally:
         (out/'result.json').write_text(json.dumps(state,indent=2)+'\n')
-    print('PASS RGB staging, MiniCPM-V window mask, Granite projector formatting, grammar, image positions and Metal arithmetic')
+    print('PASS embedding copy, RGB staging, MiniCPM-V window mask, Granite projector formatting, grammar, image positions and Metal arithmetic')
 
 
 if __name__ == '__main__':

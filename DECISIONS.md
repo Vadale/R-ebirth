@@ -2472,3 +2472,19 @@ representability, without guaranteeing available memory. Preserve batch
 order, channel planes, audio handling and the existing error paths. Keep
 the model-free regression when reassessing the patch at the next vendor
 update. No dependency, model pin, public interface or reference changes.
+
+## D-068 — Token embedding copy size during decode
+
+Approved 2026-12-28. Keep llama.cpp b10828 and apply local patch 0013.
+relm requests a row per token and reduces those rows in Rust. The native
+copy multiplied two 32-bit counts before converting the result to bytes,
+even though reservation and offset calculations used wider counts.
+
+Compute the transfer size in `size_t` from the first multiplication.
+Before reserving output space for unpooled embeddings, check that the
+logits and embedding regions together fit the byte range. Use the existing
+reservation failure path. This check covers representability, not memory
+availability. Keep pooling, layout, cache indices and floating-point
+operations unchanged. No API, dependency, model or reference changes.
+Reassess both calculations at the next vendor update and keep the
+model-free regression.

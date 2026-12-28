@@ -65,3 +65,7 @@ WP5 ablation hook is the project's first vendored patch.
 - `0012-rgb-input.diff` (D-067) validates the dimensions and buffer sizes
   of processed RGB images before graph construction. Allocation and planar
   copying use the same checked stride in float elements.
+
+- `0013-embedding-copy.diff` (D-068) checks the byte range for logits
+  and token embeddings before reserving output space and computes the
+  unpooled decode copy length in `size_t` from the first factor.

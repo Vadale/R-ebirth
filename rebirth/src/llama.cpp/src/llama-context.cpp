@@ -1920,7 +1920,8 @@ int llama_context::decode(const llama_batch & batch_inp) {
                         if (n_outputs) {
                             GGML_ASSERT( n_outputs_prev + n_outputs <= n_outputs_all);
                             GGML_ASSERT((n_outputs_prev + n_outputs)*n_embd_out <= (int64_t) embd.size);
-                            ggml_backend_tensor_get_async(backend_embd, t_embd, embd_out, 0, n_outputs*n_embd_out*sizeof(float));
+                            const size_t copy_bytes = size_t(n_outputs) * n_embd_out * sizeof(float);
+                            ggml_backend_tensor_get_async(backend_embd, t_embd, embd_out, 0, copy_bytes);
                         }
                     } break;
                 case LLAMA_POOLING_TYPE_MEAN:
@@ -2078,6 +2079,15 @@ uint32_t llama_context::output_reserve(int32_t n_outputs) {
     if (model.arch == LLM_ARCH_T5) {
         has_logits = true;
         has_embd   = true;
+    }
+
+    if (has_embd && cparams.pooling_type == LLAMA_POOLING_TYPE_NONE && n_outputs_max > 0) {
+        // Token embeddings follow the logits in the same output buffer.
+        const uint64_t row_floats = uint64_t(n_vocab) + n_embd_out;
+        if (row_floats > std::numeric_limits<size_t>::max() / sizeof(float) / n_outputs_max) {
+            LLAMA_LOG_ERROR("%s: token embedding output buffer size overflow\n", __func__);
+            return 0;
+        }
     }
 
     size_t backend_float_count = 0;

@@ -48,6 +48,16 @@ cases also cover empty batches, invalid axes, swapped dimensions with equal
 pixel counts, and short or long backing buffers. They stop before graph
 construction. The fixture captures the upload without running a model.
 
+## Token embedding copy (D-068)
+
+The Linux and macOS jobs compile the unpooled decode copy and the
+output reservation check from `llama-context.cpp`. A recording backend
+checks a second batch's destination, the byte counts at and above
+2^32 floats and the empty case. The reservation check covers both
+sides of the combined logits and embedding byte limit and a logits-only
+call. The fixture uses 12 floats on a 64-bit host. It does not allocate
+the large buffers, load weights or execute a GPU kernel.
+
 ## Commands and CI routes
 
 `python3 tests/engine-boundaries/check.py --evidence <new-directory>` compiles
