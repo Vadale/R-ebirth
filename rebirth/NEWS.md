@@ -1,5 +1,9 @@
 # relm development version
 
+* Compute the full byte count when copying per-token embeddings during
+  decoding. Reject unrepresentable logits and embedding buffer sizes
+  before allocation.
+
 * Native calls now require registered symbol objects. The public R functions
   already use these objects. Direct calls to internal routines by name are
   no longer supported.
