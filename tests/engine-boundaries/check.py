@@ -101,13 +101,15 @@ def main():
         (out / 'kv.cpp').write_text(kv)
 
         context = read('src/llama-context.cpp')
+        encode = segment(context, 'int llama_context::encode(', 'int llama_context::decode(')
+        outputs = segment(encode, 'auto * t_h_nextn =', '// TODO: hacky solution')
         decode = segment(context, 'int llama_context::decode(', 'uint32_t llama_context::output_reserve(')
         copy = segment(decode, '// extract token embeddings', '                    } break;')
         # Take the preflight between the T5 output selection and buffer sizing.
         reserve = segment(context, 'uint32_t llama_context::output_reserve(', '    size_t backend_float_count')
         reserve = reserve.split('\n    }\n', 1)[1]
         embedding = Path(__file__).with_name('embedding.cpp').read_text()
-        for marker, code in [('// @COPY@', copy), ('// @RESERVE@', reserve)]:
+        for marker, code in [('// @ENCODER@', outputs), ('// @COPY@', copy), ('// @RESERVE@', reserve)]:
             assert embedding.count(marker) == 1, marker
             embedding = embedding.replace(marker, code)
         (out / 'embedding.cpp').write_text(embedding)
@@ -242,7 +244,7 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
         raise
     finally:
         (out/'result.json').write_text(json.dumps(state,indent=2)+'\n')
-    print('PASS CPU repacking, KV indices, embedding copy, RGB staging, MiniCPM-V window mask, Granite projector formatting, grammar, image positions, resize filters and Metal arithmetic')
+    print('PASS CPU repacking, KV indices, encoder and decoder embedding copies, RGB staging, MiniCPM-V window mask, Granite projector formatting, grammar, image positions, resize filters and Metal arithmetic')
 
 
 if __name__ == '__main__':

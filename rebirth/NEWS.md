@@ -1,5 +1,9 @@
 # relm development version
 
+* Preserve the full size of per-token embeddings and optional hidden
+  states when copying encoder outputs. Check both destinations before
+  starting a transfer.
+
 * Check tensor and buffer sizes before repacking Q4_0, IQ4_NL and
   MXFP4 weights in groups of four or eight rows on the CPU.
 

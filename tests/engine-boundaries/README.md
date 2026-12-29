@@ -58,6 +58,16 @@ sides of the combined logits and embedding byte limit and a logits-only
 call. The fixture uses 12 floats on a 64-bit host. It does not allocate
 the large buffers, load weights or execute a GPU kernel.
 
+## Encoder embedding copies (D-074)
+
+Linux and macOS compile the encoder output checks and copies from
+`llama-context.cpp`. A recording backend checks the tensor, destination,
+offset, order and exact byte count for token embeddings and optional
+NextN hidden states, separately and together. Cases cover the 32-bit
+element boundary, the host byte limit, disabled outputs and mean pooling.
+A short buffer on either output must fail before any copy. Large cases
+use counts only, without allocating the simulated buffers or loading a model.
+
 ## KV value indices (D-069)
 
 Linux and macOS compile the V index builder and writer from
