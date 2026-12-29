@@ -2557,3 +2557,18 @@ priority and interleave widths. The sixteen-row RISC-V path is unchanged.
 
 Retain the model-free byte and dimension regressions on vendor updates.
 No changes to public APIs, dependencies or reference data.
+
+## D-073 — Repacking 32-value Q4_0, IQ4_NL and MXFP4 blocks
+
+Approved 2026-12-29. Keep llama.cpp b10828 and apply local patch 0018.
+The six four-row and eight-row packers narrowed the row count and blocks
+per row to signed `int`. The byte count, row offset and group stride could
+lose information even when the tensor fit the address space.
+
+Use the checked shape from D-070 in each selector branch and in a common
+packing loop. Check the exact input length before any write. Preserve the
+existing converters and the choice between four-row and eight-row groups,
+including the Q4_0 fallback for Arm CPUs. Leave sixteen-row paths unchanged.
+
+Retain the model-free regression for dimensions, CPU selection and packed
+bytes on vendor updates. No change to public APIs, dependencies or goldens.

@@ -1,5 +1,8 @@
 # relm development version
 
+* Check tensor and buffer sizes before repacking Q4_0, IQ4_NL and
+  MXFP4 weights in groups of four or eight rows on the CPU.
+
 * Preserve full row and block counts when rearranging eight rows of
   Q2_K, Q5_K or Q6_K weights on the CPU. Check the buffer size before
   writing the rearranged weights.
