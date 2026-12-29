@@ -81,3 +81,7 @@ WP5 ablation hook is the project's first vendored patch.
 - `0016-resize-weights.diff` (D-071) checks the per-axis filter layout
   before allocating resize coefficients and uses `size_t` for table
   lengths and offsets in both passes.
+
+- `0017-cpu-k-repack.diff` (D-072) validates tensor dimensions and
+  byte counts for eight-row Q2_K, Q5_K and Q6_K CPU repacking. A shared
+  loop uses `size_t` for row, column and group offsets.

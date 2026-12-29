@@ -3312,35 +3312,34 @@ static int repack_q4_K_to_q4_K_16_bl(struct ggml_tensor * t, int interleave_bloc
     GGML_UNUSED(data_size);
 }
 
-static int repack_q2_K_to_q2_K_8_bl(struct ggml_tensor * t, int interleave_block, const void * GGML_RESTRICT data, size_t data_size) {
-    GGML_ASSERT(t->type == GGML_TYPE_Q2_K);
-    GGML_ASSERT(interleave_block == 8);
-    constexpr int nrows_interleaved = 8;
-
-    block_q2_Kx8 * dst = (block_q2_Kx8*)t->data;
-    const block_q2_K * src = (const block_q2_K*) data;
-    block_q2_K dst_tmp[8];
-    int nrow = ggml_nrows(t);
-    int nblocks = t->ne[0] / QK_K;
-
-    GGML_ASSERT(data_size == nrow * nblocks * sizeof(block_q2_K));
-
-    if (t->ne[1] % nrows_interleaved != 0 || t->ne[0] % 8 != 0) {
+template<class Block, class Packed, Packed (*MakeBlock)(Block *, unsigned int)>
+static int repack_k_8_bl(ggml_tensor * t, int interleave_block, const void * GGML_RESTRICT data, size_t data_size) {
+    constexpr size_t group = 8;
+    static_assert(sizeof(Packed) == group * sizeof(Block), "unexpected packed block size");
+    const auto layout = repack_shape<Block, QK_K, group>(t);
+    if (!layout.bytes || data_size != layout.bytes) {
         return -1;
     }
 
-    for (int b = 0; b < nrow; b += nrows_interleaved) {
-        for (int64_t x = 0; x < nblocks; x++) {
-            for (int i = 0; i < nrows_interleaved; i++) {
-                dst_tmp[i] = src[x + i * nblocks];
+    auto * dst = static_cast<Packed *>(t->data);
+    const auto * src = static_cast<const Block *>(data);
+    Block tmp[group];
+    for (size_t row = 0; row < layout.rows; row += group) {
+        for (size_t x = 0; x < layout.blocks_per_row; ++x) {
+            for (size_t i = 0; i < group; ++i) {
+                tmp[i] = src[x + i * layout.blocks_per_row];
             }
-            *dst++ = make_block_q2_Kx8(dst_tmp, interleave_block);
+            *dst++ = MakeBlock(tmp, interleave_block);
         }
-        src += nrows_interleaved * nblocks;
+        src += group * layout.blocks_per_row;
     }
     return 0;
+}
 
-    GGML_UNUSED(data_size);
+static int repack_q2_K_to_q2_K_8_bl(struct ggml_tensor * t, int interleave_block, const void * GGML_RESTRICT data, size_t data_size) {
+    GGML_ASSERT(t->type == GGML_TYPE_Q2_K);
+    GGML_ASSERT(interleave_block == 8);
+    return repack_k_8_bl<block_q2_K, block_q2_Kx8, make_block_q2_Kx8>(t, interleave_block, data, data_size);
 }
 
 static int repack_q2_K_to_q2_K_16_bl(struct ggml_tensor * t, int interleave_block, const void * GGML_RESTRICT data, size_t data_size) {
@@ -3414,59 +3413,13 @@ static int repack_q5_K_to_q5_K_8_bl(struct ggml_tensor *       t,
                                     size_t                     data_size) {
     GGML_ASSERT(t->type == GGML_TYPE_Q5_K);
     GGML_ASSERT(interleave_block == 4 || interleave_block == 8);
-    constexpr int nrows_interleaved = 8;
-
-    block_q5_Kx8 *     dst = (block_q5_Kx8 *) t->data;
-    const block_q5_K * src = (const block_q5_K *) data;
-    block_q5_K         dst_tmp[8];
-    int                nrow    = ggml_nrows(t);
-    int                nblocks = t->ne[0] / QK_K;
-
-    GGML_ASSERT(data_size == nrow * nblocks * sizeof(block_q5_K));
-
-    if (t->ne[1] % nrows_interleaved != 0 || t->ne[0] % 8 != 0) {
-        return -1;
-    }
-
-    for (int b = 0; b < nrow; b += nrows_interleaved) {
-        for (int64_t x = 0; x < nblocks; x++) {
-            for (int i = 0; i < nrows_interleaved; i++) {
-                dst_tmp[i] = src[x + i * nblocks];
-            }
-            *dst++ = make_block_q5_Kx8(dst_tmp, interleave_block);
-        }
-        src += nrows_interleaved * nblocks;
-    }
-    return 0;
+    return repack_k_8_bl<block_q5_K, block_q5_Kx8, make_block_q5_Kx8>(t, interleave_block, data, data_size);
 }
 
 static int repack_q6_K_to_q6_K_8_bl(struct ggml_tensor * t, int interleave_block, const void * GGML_RESTRICT data, size_t data_size) {
     GGML_ASSERT(t->type == GGML_TYPE_Q6_K);
     GGML_ASSERT(interleave_block == 4 || interleave_block == 8);
-    constexpr int nrows_interleaved = 8;
-
-    block_q6_Kx8 * dst = (block_q6_Kx8 *)t->data;
-    const block_q6_K * src = (const block_q6_K *) data;
-    block_q6_K dst_tmp[8];
-    int nrow = ggml_nrows(t);
-    int nblocks = t->ne[0] / QK_K;
-
-    GGML_ASSERT(data_size == nrow * nblocks * sizeof(block_q6_K));
-
-    if (t->ne[1] % nrows_interleaved != 0 || t->ne[0] % 8 != 0) {
-        return -1;
-    }
-
-    for (int b = 0; b < nrow; b += nrows_interleaved) {
-        for (int64_t x = 0; x < nblocks; x++) {
-            for (int i = 0; i < nrows_interleaved; i++) {
-                dst_tmp[i] = src[x + i * nblocks];
-            }
-            *dst++ = make_block_q6_Kx8(dst_tmp, interleave_block);
-        }
-        src += nrows_interleaved * nblocks;
-    }
-    return 0;
+    return repack_k_8_bl<block_q6_K, block_q6_Kx8, make_block_q6_Kx8>(t, interleave_block, data, data_size);
 }
 
 static int repack_q4_0_to_q4_0_8_bl(struct ggml_tensor * t, int interleave_block, const void * GGML_RESTRICT data, size_t data_size) {
@@ -4645,7 +4598,7 @@ static const ggml::cpu::tensor_traits * ggml_repack_get_optimal_repack_type(cons
         }
     } else if (cur->type == GGML_TYPE_Q2_K) {
         if (ggml_cpu_has_avx512()) {
-            if (cur->ne[1] % 8 == 0) {
+            if (repack_shape<block_q2_K, QK_K, 8>(cur).bytes != 0) {
                 return &q2_K_8x8_q8_K;
             }
         }
@@ -4662,23 +4615,23 @@ static const ggml::cpu::tensor_traits * ggml_repack_get_optimal_repack_type(cons
         }
     } else if (cur->type == GGML_TYPE_Q5_K) {
         if (ggml_cpu_has_neon() && ggml_cpu_has_matmul_int8()) {
-            if (cur->ne[1] % 8 == 0) {
+            if (repack_shape<block_q5_K, QK_K, 8>(cur).bytes != 0) {
                 return &q5_K_8x8_q8_K;
             }
         }
         if (ggml_cpu_has_neon() && ggml_cpu_has_dotprod()) {
-            if (cur->ne[1] % 8 == 0) {
+            if (repack_shape<block_q5_K, QK_K, 8>(cur).bytes != 0) {
                 return &q5_K_8x4_q8_K;
             }
         }
     } else if (cur->type == GGML_TYPE_Q6_K) {
         if (ggml_cpu_has_neon() && ggml_cpu_has_matmul_int8()) {
-            if (cur->ne[1] % 8 == 0) {
+            if (repack_shape<block_q6_K, QK_K, 8>(cur).bytes != 0) {
                 return &q6_K_8x8_q8_K;
             }
         }
         if (ggml_cpu_has_neon() && ggml_cpu_has_dotprod()) {
-            if (cur->ne[1] % 8 == 0) {
+            if (repack_shape<block_q6_K, QK_K, 8>(cur).bytes != 0) {
                 return &q6_K_8x4_q8_K;
             }
         }

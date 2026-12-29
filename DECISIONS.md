@@ -2542,3 +2542,18 @@ propagates through the existing exception handler in `mtmd_tokenize`.
 Retain the model-free layout and pixel regressions on vendor updates.
 Keep filter coefficients, rounding, public APIs, dependencies and
 reference data unchanged.
+
+## D-072 — Eight-row Q2_K, Q5_K and Q6_K repacking
+
+Approved 2026-12-29. Keep llama.cpp b10828 and apply local patch 0017.
+These three CPU routines narrowed the row count and blocks per row to
+signed `int` before computing the byte count, row offset and group stride.
+A large dimension could therefore appear to match a smaller buffer.
+
+Reuse the checked layout from D-070 in the CPU selector and again before
+the first write. Check the exact input length and share one eight-row
+loop across these formats. Keep the existing block converters, feature
+priority and interleave widths. The sixteen-row RISC-V path is unchanged.
+
+Retain the model-free byte and dimension regressions on vendor updates.
+No changes to public APIs, dependencies or reference data.

@@ -90,6 +90,15 @@ values. A constant field checks downsampling with bilinear, bicubic and
 Lanczos filters and both placements of an odd padding column. These cases
 exercise the native resampler without decoding a file or loading a model.
 
+## Eight-row K quantizations (D-072)
+
+The same CPU fixture exercises Q2_K with an eight-byte interleave and
+Q5_K and Q6_K with four and eight bytes. It checks every field, including
+Q5_K scales and minima decoded independently from the packed bytes.
+Oversized dimensions that would truncate to a small tensor must fail
+without changing the output buffer. The fixture simulates AVX-512 and
+Arm feature selection and never allocates the large tensors.
+
 ## Commands and CI routes
 
 `python3 tests/engine-boundaries/check.py --evidence <new-directory>` compiles

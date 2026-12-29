@@ -17,7 +17,7 @@ from `../rust/rebirth-llm/build.rs` via the `cmake` build-dependency.
 | Upstream release tarball | `https://github.com/ggml-org/llama.cpp/archive/refs/tags/b10828.tar.gz` |
 | Release tarball SHA256 | `da0a960b36505081df726d35552ae71e84c5b7da313d41d9c52055f0d85b0247` |
 | Pruned tree SHA256 (pre-patch) | `e89c0d0b00b6d31cccf55ff5463a06455617341c15b966d5daeda89fb03b27b5` |
-| Pruned tree SHA256 (post-patch) | `1a450f5a4d01854a0a5213ce35e9dfdecca61e8ccb743da76bf8c51b413f7159` |
+| Pruned tree SHA256 (post-patch) | `edaae489c3057525c6745885278940aafd3dc744c88fb552c8d9ab1dfbd48770` |
 
 D-032 advances b9726 to b10828 (commit
 `3ad1ba7336986d98592d3e28cafd1a406715351f`) for native Spark 2.5 support.
@@ -265,4 +265,10 @@ See `tests/engine-boundaries/README.md` for the regression.
 Patch 0016 checks the kernel width and table capacities before allocating
 resize coefficients. Both passes use the same wide offsets as the weight
 generator. The b10828 pin, upstream archive and pre-patch tree are unchanged.
+See `tests/engine-boundaries/README.md` for the regression.
+
+## D-072 — Eight-row Q2_K, Q5_K and Q6_K repacking
+
+Patch 0017 uses the checked layout from 0015 for three more CPU weight
+formats. The b10828 pin, upstream archive and pre-patch tree are unchanged.
 See `tests/engine-boundaries/README.md` for the regression.
