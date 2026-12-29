@@ -1,5 +1,9 @@
 # relm development version
 
+* Preserve full row and block counts when rearranging eight rows of
+  Q2_K, Q5_K or Q6_K weights on the CPU. Check the buffer size before
+  writing the rearranged weights.
+
 * Check image resize filter sizes before allocating coefficient tables
   and preserve the full offsets when sampling rows and columns.
 
