@@ -1,0 +1,214 @@
+diff --git a/tools/mtmd/mtmd-image.cpp b/tools/mtmd/mtmd-image.cpp
+index c11d35c..a0a0fb2 100644
+--- a/tools/mtmd/mtmd-image.cpp
++++ b/tools/mtmd/mtmd-image.cpp
+@@ -3,4 +3,6 @@
+ #include <algorithm>
+ #include <cmath>
++#include <limits>
++#include <stdexcept>
+ #include <vector>
+
+@@ -194,4 +196,30 @@ struct img_tool {
+     }
+
++    // One checked layout per axis, shared by coefficient generation and sampling.
++    struct filter_layout {
++        int ksize;
++        size_t count;
++        size_t bounds_count;
++
++        size_t offset(int pixel) const {
++            return static_cast<size_t>(pixel) * ksize;
++        }
++    };
++
++    static filter_layout make_filter_layout(int outSize, double support) {
++        const double radius = std::ceil(support);
++        if (outSize <= 0 || !(radius >= 0 && radius <= (std::numeric_limits<int>::max() - 1) / 2)) {
++            throw std::length_error("Invalid resize filter dimensions");
++        }
++        const int ksize = static_cast<int>(radius) * 2 + 1;
++        const size_t pixels = static_cast<size_t>(outSize);
++        if (pixels > std::vector<double>().max_size() / ksize ||
++            pixels > std::vector<int32_t>().max_size() / ksize ||
++            pixels > std::vector<int>().max_size() / 2) {
++            throw std::length_error("Resize filter tables are too large");
++        }
++        return {ksize, pixels * ksize, pixels * 2};
++    }
++
+ private:
+     // Pillow-compatible separable resampling (Bilinear, Bicubic and Lanczos)
+@@ -275,11 +303,11 @@ private:
+         //             kk[xx*ksize + x] = weight for input pixel x contributing to output pixel xx
+         //
+-        // Returns: kernel size (ksize) - number of input pixels that contribute to each output pixel
++        // Returns the checked layout for this axis.
+         auto precompute_weights = [&](int inSize, int outSize,
+-                                     std::vector<int> & bounds, std::vector<int32_t> & weights) -> int {
++                                     std::vector<int> & bounds, std::vector<int32_t> & weights) -> filter_layout {
+             GGML_ASSERT(inSize > 0 && outSize > 0);
+             double support, scale, filterscale;
+             double center, ww, ss;
+-            int xx, x, ksize, xmin, xmax;
++            int xx, x, xmin, xmax;
+
+             // Calculate scaling factor: ratio of input range to output size
+@@ -293,8 +321,7 @@ private:
+             // Determine filter support radius and kernel size
+             support = filter_support * filterscale;  // Widen filter when downsampling
+-            ksize = static_cast<int>(std::ceil(support)) * 2 + 1;  // Total pixels in kernel
+-
+-            std::vector<double> pre_weights(outSize * ksize);  // Temporary weights
+-            bounds.resize(outSize * 2);
++            const filter_layout layout = make_filter_layout(outSize, support);
++            std::vector<double> pre_weights(layout.count);
++            bounds.resize(layout.bounds_count);
+
+
+@@ -312,16 +339,15 @@ private:
+                 }
+
+-                xmax = static_cast<int>(center + support + 0.5);
+-                if (xmax > inSize) {
+-                    xmax = inSize;
+-                }
++                // Clamp before narrowing the right edge of a wide kernel.
++                xmax = static_cast<int>(std::min(center + support + 0.5, static_cast<double>(inSize)));
+
+                 xmax -= xmin;
+
++                const size_t start = layout.offset(xx);
+                 // Compute filter weights for each contributing input pixel
+                 for (x = 0; x < xmax; x++) {
+                     // Distance from input pixel center to output pixel center in input space
+                     double w = resample_filter((x + xmin - center + 0.5) * ss);
+-                    pre_weights[xx * ksize + x] = w;
++                    pre_weights[start + x] = w;
+                     ww += w;  // Accumulate for normalization
+                 }
+@@ -330,25 +356,26 @@ private:
+                 for (x = 0; x < xmax; x++) {
+                     if (ww != 0.0) {
+-                        pre_weights[xx * ksize + x] /= ww;
++                        pre_weights[start + x] /= ww;
+                     }
+                 }
+
+                 // Zero-pad remaining kernel positions
+-                for (; x < ksize; x++) {
+-                    pre_weights[xx * ksize + x] = 0;
++                for (; x < layout.ksize; x++) {
++                    pre_weights[start + x] = 0;
+                 }
+
+                 // Store input pixel range for this output pixel
+-                bounds[xx * 2 + 0] = xmin;
+-                bounds[xx * 2 + 1] = xmax;
++                const size_t index = static_cast<size_t>(xx);
++                bounds[index * 2 + 0] = xmin;
++                bounds[index * 2 + 1] = xmax;
+             }
+
+             // Convert floating-point coefficients to fixed-point integers
+             // Formula: int32 = round(float * 2^PRECISION_BITS)
+-            weights.resize(outSize * ksize);
++            weights.resize(layout.count);
+
+             const double fxp_scale = std::ldexp(1.0, PRECISION_BITS); // 1.0 * 2^PRECISION_BITS
+
+-            for (int i = 0; i < outSize * ksize; i++) {
++            for (size_t i = 0; i < layout.count; i++) {
+                 // Pillow adds +/- 0.5 then truncates toward zero; std::round would round twice
+                 const double rounded = pre_weights[i] * fxp_scale + (pre_weights[i] < 0 ? -0.5 : 0.5);
+@@ -356,5 +383,5 @@ private:
+             }
+
+-            return ksize;
++            return layout;
+         };
+
+@@ -363,5 +390,5 @@ private:
+         auto resample_horizontal = [&](const uint8_t * src, int in_nx, int in_ny,
+                                        int out_nx,
+-                                       int ksize, const std::vector<int> & bounds, const std::vector<int32_t> & weights) {
++                                       const filter_layout & layout, const std::vector<int> & bounds, const std::vector<int32_t> & weights) {
+             std::vector<uint8_t> out((size_t) out_nx * in_ny * 3);
+
+@@ -373,7 +400,8 @@ private:
+                 // For each output pixel in this row
+                 for (int xx = 0; xx < out_nx; xx++) {
+-                    const int xmin = bounds[xx * 2 + 0];  // First input pixel index
+-                    const int xcnt = bounds[xx * 2 + 1];  // Number of input pixels
+-                    const int32_t * k = &weights[xx * ksize];
++                    const size_t index = static_cast<size_t>(xx);
++                    const int xmin = bounds[index * 2 + 0];  // First input pixel index
++                    const int xcnt = bounds[index * 2 + 1];  // Number of input pixels
++                    const int32_t * k = &weights[layout.offset(xx)];
+                     const uint8_t * p = src_row + (size_t) xmin * 3;
+
+@@ -392,7 +420,7 @@ private:
+
+                     // Convert back from fixed-point (divide by 2^PRECISION_BITS) and clamp to [0,255]
+-                    dst_row[xx * 3 + 0] = clip8(ss0 >> PRECISION_BITS);
+-                    dst_row[xx * 3 + 1] = clip8(ss1 >> PRECISION_BITS);
+-                    dst_row[xx * 3 + 2] = clip8(ss2 >> PRECISION_BITS);
++                    dst_row[index * 3 + 0] = clip8(ss0 >> PRECISION_BITS);
++                    dst_row[index * 3 + 1] = clip8(ss1 >> PRECISION_BITS);
++                    dst_row[index * 3 + 2] = clip8(ss2 >> PRECISION_BITS);
+                 }
+             }
+@@ -406,5 +434,5 @@ private:
+         auto resample_vertical = [&](const uint8_t * src, int in_nx,
+                                      int out_ny,
+-                                     int ksize, const std::vector<int> & bounds, const std::vector<int32_t> & weight) {
++                                     const filter_layout & layout, const std::vector<int> & bounds, const std::vector<int32_t> & weight) {
+             const size_t row_elems = (size_t) in_nx * 3;
+             std::vector<uint8_t> out(row_elems * out_ny);
+@@ -413,7 +441,8 @@ private:
+             // For each output row
+             for (int yy = 0; yy < out_ny; yy++) {
+-                const int ymin = bounds[yy * 2 + 0];  // First input row index
+-                const int ycnt = bounds[yy * 2 + 1];  // Number of input rows
+-                const int32_t * k = &weight[yy * ksize];
++                const size_t index = static_cast<size_t>(yy);
++                const int ymin = bounds[index * 2 + 0];  // First input row index
++                const int ycnt = bounds[index * 2 + 1];  // Number of input rows
++                const int32_t * k = &weight[layout.offset(yy)];
+
+                 // Rounding bias (0.5 in fixed-point)
+@@ -449,12 +478,12 @@ private:
+         std::vector<int> bounds_horiz, bounds_vert;
+         std::vector<int32_t> weights_horiz, weights_vert;
+-        int ksize_horiz = 0, ksize_vert = 0;
++        filter_layout horiz{}, vert{};
+
+         if (need_horizontal) {
+-            ksize_horiz = precompute_weights(src_width, target_width, bounds_horiz, weights_horiz);
++            horiz = precompute_weights(src_width, target_width, bounds_horiz, weights_horiz);
+         }
+
+         if (need_vertical) {
+-            ksize_vert = precompute_weights(src_height, target_height, bounds_vert, weights_vert);
++            vert = precompute_weights(src_height, target_height, bounds_vert, weights_vert);
+         }
+
+@@ -462,13 +491,13 @@ private:
+         const uint8_t * src = img.get_ro_buf().data();
+         if (need_horizontal && need_vertical) {
+-            auto temp = resample_horizontal(src, src_width, src_height, target_width, ksize_horiz, bounds_horiz, weights_horiz);
++            auto temp = resample_horizontal(src, src_width, src_height, target_width, horiz, bounds_horiz, weights_horiz);
+             dst.set_size({target_width, target_height}, false);
+-            dst.cpy_buf(resample_vertical(temp.data(), target_width, target_height, ksize_vert, bounds_vert, weights_vert));
++            dst.cpy_buf(resample_vertical(temp.data(), target_width, target_height, vert, bounds_vert, weights_vert));
+         } else if (need_horizontal) {
+             dst.set_size({target_width, src_height}, false);
+-            dst.cpy_buf(resample_horizontal(src, src_width, src_height, target_width, ksize_horiz, bounds_horiz, weights_horiz));
++            dst.cpy_buf(resample_horizontal(src, src_width, src_height, target_width, horiz, bounds_horiz, weights_horiz));
+         } else if (need_vertical) {
+             dst.set_size({src_width, target_height}, false);
+-            dst.cpy_buf(resample_vertical(src, src_width, target_height, ksize_vert, bounds_vert, weights_vert));
++            dst.cpy_buf(resample_vertical(src, src_width, target_height, vert, bounds_vert, weights_vert));
+         } else {
+             // No resizing needed - direct copy

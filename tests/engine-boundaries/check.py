@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Model-free regression of CPU repacking, KV, embedding, grammar, projector, position and index code.
+"""Model-free regression of resize filters, CPU repacking, KV, embedding, grammar, projector, position and index code.
 
 Linux and macOS Rust CI run this. Metal arithmetic is evaluated as C++ with
 matching scalar types; this does not execute a GPU kernel or prove GPU support.
@@ -121,6 +121,13 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
         grammar_test = (Path(__file__).with_name('grammar.cpp')).read_text()
         (out / 'grammar.cpp').write_text(preamble + helper + candidates + grammar_test)
 
+        image = read('tools/mtmd/mtmd-image.cpp')
+        read('tools/mtmd/mtmd-image.h')
+        resizer = segment(image, 'struct img_tool {', '\n};') + '\n};'
+        resize = Path(__file__).with_name('resize.cpp').read_text()
+        assert resize.count('// @RESIZE@') == 1
+        (out / 'resize.cpp').write_text(resize.replace('// @RESIZE@', resizer))
+
         clip = read('tools/mtmd/clip.cpp')
         read('tools/mtmd/clip-impl.h')
         read('tools/mtmd/clip-model.h')
@@ -209,8 +216,8 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
                                     + '\n'.join(structs) + '\n' + metal_test)
         flags = ['-std=c++17','-O1','-g','-fsanitize=address,undefined',
                  '-fno-sanitize-recover=all','-fno-omit-frame-pointer']
-        for name in ['repack','kv','embedding','rgb','minicpm','granite','grammar','image','metal']:
-            extra = ['-Werror=format', '-I'+str(vendor/'tools/mtmd')] if name in ('granite', 'minicpm', 'rgb') else []
+        for name in ['resize','repack','kv','embedding','rgb','minicpm','granite','grammar','image','metal']:
+            extra = ['-Werror=format', '-I'+str(vendor/'tools/mtmd')] if name in ('granite', 'minicpm', 'rgb', 'resize') else []
             if name == 'repack':
                 extra = ['-I'+str(vendor/'ggml/src'), '-I'+str(vendor/'ggml/src/ggml-cpu')]
             run(name+'-compile',[args.cxx,*flags,'-I'+str(vendor/'src'),
@@ -224,7 +231,7 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
         raise
     finally:
         (out/'result.json').write_text(json.dumps(state,indent=2)+'\n')
-    print('PASS CPU repacking, KV indices, embedding copy, RGB staging, MiniCPM-V window mask, Granite projector formatting, grammar, image positions and Metal arithmetic')
+    print('PASS CPU repacking, KV indices, embedding copy, RGB staging, MiniCPM-V window mask, Granite projector formatting, grammar, image positions, resize filters and Metal arithmetic')
 
 
 if __name__ == '__main__':

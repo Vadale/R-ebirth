@@ -80,6 +80,16 @@ groups, wide counts and the signed element limit. Large cases use shape
 metadata only. These tests do not execute architecture-specific matrix
 multiplication kernels.
 
+## Resize filter tables (D-071)
+
+The Linux and macOS jobs compile the image resampler from `mtmd-image.cpp`.
+They check kernel width, coefficient counts and final offsets past the
+32-bit boundary without allocating those tables. A two-color-axis pattern
+checks horizontal, vertical and combined interpolation against known pixel
+values. A constant field checks downsampling with bilinear, bicubic and
+Lanczos filters and both placements of an odd padding column. These cases
+exercise the native resampler without decoding a file or loading a model.
+
 ## Commands and CI routes
 
 `python3 tests/engine-boundaries/check.py --evidence <new-directory>` compiles
