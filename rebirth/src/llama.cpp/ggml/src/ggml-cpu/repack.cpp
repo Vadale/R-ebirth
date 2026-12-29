@@ -3196,35 +3196,14 @@ static block_q2_Kx16 make_block_q2_Kx16(const block_q2_K * in, unsigned int blck
     return out;
 }
 
+template<class Block, class Packed, int Width, size_t Group, auto MakeBlock>
+static int repack_4bit_bl(ggml_tensor * t, int interleave_block, const void * GGML_RESTRICT data, size_t data_size);
+
 static int repack_q4_0_to_q4_0_4_bl(struct ggml_tensor * t, int interleave_block, const void * GGML_RESTRICT data, size_t data_size) {
     GGML_ASSERT(t->type == GGML_TYPE_Q4_0);
     GGML_ASSERT(interleave_block == 4 || interleave_block == 8);
-    constexpr int nrows_interleaved = 4;
-
-    block_q4_0x4 * dst = (block_q4_0x4 *)t->data;
-    const block_q4_0 * src = (const block_q4_0 *)data;
-    block_q4_0 dst_tmp[4];
-    int nrow = ggml_nrows(t);
-    int nblocks = t->ne[0] / QK4_0;
-
-    GGML_ASSERT(data_size == nrow * nblocks * sizeof(block_q4_0));
-
-    if (t->ne[1] % nrows_interleaved != 0 || t->ne[0] % 8 != 0) {
-        return -1;
-    }
-
-    for (int b = 0; b < nrow; b += nrows_interleaved) {
-        for (int64_t x = 0; x < nblocks; x++) {
-            for (int i = 0; i < nrows_interleaved; i++) {
-                dst_tmp[i] = src[x + i * nblocks];
-            }
-            *dst++ = make_block_q4_0x4(dst_tmp, interleave_block);
-        }
-        src += nrows_interleaved * nblocks;
-    }
-    return 0;
-
-    GGML_UNUSED(data_size);
+    return repack_4bit_bl<block_q4_0, block_q4_0x4, QK4_0, 4, make_block_q4_0x4>(
+            t, interleave_block, data, data_size);
 }
 
 // Validate the full shape before choosing a repack buffer. Its setter cannot
@@ -3422,35 +3401,34 @@ static int repack_q6_K_to_q6_K_8_bl(struct ggml_tensor * t, int interleave_block
     return repack_k_8_bl<block_q6_K, block_q6_Kx8, make_block_q6_Kx8>(t, interleave_block, data, data_size);
 }
 
-static int repack_q4_0_to_q4_0_8_bl(struct ggml_tensor * t, int interleave_block, const void * GGML_RESTRICT data, size_t data_size) {
-    GGML_ASSERT(t->type == GGML_TYPE_Q4_0);
-    GGML_ASSERT(interleave_block == 8);
-    constexpr int nrows_interleaved = 8;
-
-    block_q4_0x8 * dst = (block_q4_0x8*)t->data;
-    const block_q4_0 * src = (const block_q4_0*) data;
-    block_q4_0 dst_tmp[8];
-    int nrow = ggml_nrows(t);
-    int nblocks = t->ne[0] / QK4_0;
-
-    GGML_ASSERT(data_size == nrow * nblocks * sizeof(block_q4_0));
-
-    if (t->ne[1] % nrows_interleaved != 0 || t->ne[0] % 8 != 0) {
+template<class Block, class Packed, int Width, size_t Group, auto MakeBlock>
+static int repack_4bit_bl(ggml_tensor * t, int interleave_block, const void * GGML_RESTRICT data, size_t data_size) {
+    static_assert(sizeof(Packed) == Group * sizeof(Block), "unexpected packed block size");
+    const auto layout = repack_shape<Block, Width, Group>(t);
+    if (!layout.bytes || data_size != layout.bytes) {
         return -1;
     }
 
-    for (int b = 0; b < nrow; b += nrows_interleaved) {
-        for (int64_t x = 0; x < nblocks; x++) {
-            for (int i  = 0; i < nrows_interleaved; i++ ) {
-                dst_tmp[i] = src[x + i * nblocks];
+    auto * dst = static_cast<Packed *>(t->data);
+    const auto * src = static_cast<const Block *>(data);
+    Block tmp[Group];
+    for (size_t row = 0; row < layout.rows; row += Group) {
+        for (size_t x = 0; x < layout.blocks_per_row; ++x) {
+            for (size_t i = 0; i < Group; ++i) {
+                tmp[i] = src[x + i * layout.blocks_per_row];
             }
-            *dst++ = make_block_q4_0x8(dst_tmp, interleave_block);
+            *dst++ = MakeBlock(tmp, interleave_block);
         }
-        src += nrows_interleaved * nblocks;
+        src += Group * layout.blocks_per_row;
     }
     return 0;
+}
 
-    GGML_UNUSED(data_size);
+static int repack_q4_0_to_q4_0_8_bl(struct ggml_tensor * t, int interleave_block, const void * GGML_RESTRICT data, size_t data_size) {
+    GGML_ASSERT(t->type == GGML_TYPE_Q4_0);
+    GGML_ASSERT(interleave_block == 8);
+    return repack_4bit_bl<block_q4_0, block_q4_0x8, QK4_0, 8, make_block_q4_0x8>(
+            t, interleave_block, data, data_size);
 }
 
 static int repack_q8_0_to_q8_0_4_bl(struct ggml_tensor *       t,
@@ -3573,34 +3551,8 @@ static block_iq4_nlx4 make_block_iq4_nlx4(block_iq4_nl * in, unsigned int blck_s
 static int repack_iq4_nl_to_iq4_nl_4_bl(struct ggml_tensor * t, int interleave_block, const void * GGML_RESTRICT data, size_t data_size) {
     GGML_ASSERT(t->type == GGML_TYPE_IQ4_NL);
     GGML_ASSERT(interleave_block == 4);
-
-    const block_iq4_nl   * src = (const block_iq4_nl   *)data;
-          block_iq4_nlx4 * dst = (      block_iq4_nlx4 *)t->data;
-
-    block_iq4_nl dst_tmp[4];
-
-    int nrow = ggml_nrows(t);
-    int nrows_interleaved = 4;
-    int nblocks = t->ne[0] / QK4_NL;
-
-    GGML_ASSERT(data_size == nrow * nblocks * sizeof(block_iq4_nl));
-
-    if (t->ne[1] % nrows_interleaved != 0 || t->ne[0] % 8 != 0) {
-        return -1;
-    }
-
-    for (int b = 0; b < nrow; b += nrows_interleaved) {
-        for (int64_t x = 0; x < nblocks; x++) {
-            for (int i = 0; i < nrows_interleaved; i++) {
-                dst_tmp[i] = src[x + i * nblocks];
-            }
-            *dst++ = make_block_iq4_nlx4(dst_tmp, interleave_block);
-        }
-        src += nrows_interleaved * nblocks;
-    }
-    return 0;
-
-    GGML_UNUSED(data_size);
+    return repack_4bit_bl<block_iq4_nl, block_iq4_nlx4, QK4_NL, 4, make_block_iq4_nlx4>(
+            t, interleave_block, data, data_size);
 }
 
 static block_iq4_nlx8 make_block_iq4_nlx8(block_iq4_nl * in, unsigned int blck_size_interleave) {
@@ -3630,34 +3582,8 @@ static block_iq4_nlx8 make_block_iq4_nlx8(block_iq4_nl * in, unsigned int blck_s
 static int repack_iq4_nl_to_iq4_nl_8_bl(struct ggml_tensor * t, int interleave_block, const void * GGML_RESTRICT data, size_t data_size) {
     GGML_ASSERT(t->type == GGML_TYPE_IQ4_NL);
     GGML_ASSERT(interleave_block == 8);
-
-    const block_iq4_nl   * src = (const block_iq4_nl   *)data;
-          block_iq4_nlx8 * dst = (      block_iq4_nlx8 *)t->data;
-
-    block_iq4_nl dst_tmp[8];
-
-    int nrow = ggml_nrows(t);
-    int nrows_interleaved = 8;
-    int nblocks = t->ne[0] / QK4_NL;
-
-    GGML_ASSERT(data_size == nrow * nblocks * sizeof(block_iq4_nl));
-
-    if (t->ne[1] % nrows_interleaved != 0) {
-        return -1;
-    }
-
-    for (int b = 0; b < nrow; b += nrows_interleaved) {
-        for (int64_t x = 0; x < nblocks; x++) {
-            for (int i = 0; i < nrows_interleaved; i++) {
-                dst_tmp[i] = src[x + i * nblocks];
-            }
-            *dst++ = make_block_iq4_nlx8(dst_tmp, interleave_block);
-        }
-        src += nrows_interleaved * nblocks;
-    }
-    return 0;
-
-    GGML_UNUSED(data_size);
+    return repack_4bit_bl<block_iq4_nl, block_iq4_nlx8, QK4_NL, 8, make_block_iq4_nlx8>(
+            t, interleave_block, data, data_size);
 }
 
 static block_iq4_nlx16 make_block_iq4_nlx16(block_iq4_nl * in, unsigned int blck_size_interleave) {
@@ -3744,34 +3670,8 @@ static block_mxfp4x4 make_block_mxfp4x4(block_mxfp4 * in, unsigned int blck_size
 static int repack_mxfp4_to_mxfp4_4_bl(struct ggml_tensor * t, int interleave_block, const void * GGML_RESTRICT data, size_t data_size) {
     GGML_ASSERT(t->type == GGML_TYPE_MXFP4);
     GGML_ASSERT(interleave_block == 4);
-
-    const block_mxfp4   * src = (const block_mxfp4   *)data;
-          block_mxfp4x4 * dst = (      block_mxfp4x4 *)t->data;
-
-    block_mxfp4 dst_tmp[4];
-
-    int nrow = ggml_nrows(t);
-    int nrows_interleaved = 4;
-    int nblocks = t->ne[0] / QK_MXFP4;
-
-    GGML_ASSERT(data_size == nrow * nblocks * sizeof(block_mxfp4));
-
-    if (t->ne[1] % nrows_interleaved != 0 || t->ne[0] % 8 != 0) {
-        return -1;
-    }
-
-    for (int b = 0; b < nrow; b += nrows_interleaved) {
-        for (int64_t x = 0; x < nblocks; x++) {
-            for (int i = 0; i < nrows_interleaved; i++) {
-                dst_tmp[i] = src[x + i * nblocks];
-            }
-            *dst++ = make_block_mxfp4x4(dst_tmp, interleave_block);
-        }
-        src += nrows_interleaved * nblocks;
-    }
-    return 0;
-
-    GGML_UNUSED(data_size);
+    return repack_4bit_bl<block_mxfp4, block_mxfp4x4, QK_MXFP4, 4, make_block_mxfp4x4>(
+            t, interleave_block, data, data_size);
 }
 
 static block_mxfp4x8 make_block_mxfp4x8(block_mxfp4 * in, unsigned int blck_size_interleave) {
@@ -3801,34 +3701,8 @@ static block_mxfp4x8 make_block_mxfp4x8(block_mxfp4 * in, unsigned int blck_size
 static int repack_mxfp4_to_mxfp4_8_bl(struct ggml_tensor * t, int interleave_block, const void * GGML_RESTRICT data, size_t data_size) {
     GGML_ASSERT(t->type == GGML_TYPE_MXFP4);
     GGML_ASSERT(interleave_block == 8);
-
-    const block_mxfp4   * src = (const block_mxfp4   *)data;
-          block_mxfp4x8 * dst = (      block_mxfp4x8 *)t->data;
-
-    block_mxfp4 dst_tmp[8];
-
-    int nrow = ggml_nrows(t);
-    int nrows_interleaved = 8;
-    int nblocks = t->ne[0] / QK_MXFP4;
-
-    GGML_ASSERT(data_size == nrow * nblocks * sizeof(block_mxfp4));
-
-    if (t->ne[1] % nrows_interleaved != 0) {
-        return -1;
-    }
-
-    for (int b = 0; b < nrow; b += nrows_interleaved) {
-        for (int64_t x = 0; x < nblocks; x++) {
-            for (int i = 0; i < nrows_interleaved; i++) {
-                dst_tmp[i] = src[x + i * nblocks];
-            }
-            *dst++ = make_block_mxfp4x8(dst_tmp, interleave_block);
-        }
-        src += nrows_interleaved * nblocks;
-    }
-    return 0;
-
-    GGML_UNUSED(data_size);
+    return repack_4bit_bl<block_mxfp4, block_mxfp4x8, QK_MXFP4, 8, make_block_mxfp4x8>(
+            t, interleave_block, data, data_size);
 }
 
 namespace ggml::cpu::repack {
@@ -4544,17 +4418,17 @@ static const ggml::cpu::tensor_traits * ggml_repack_get_optimal_repack_type(cons
 
     if (cur->type == GGML_TYPE_Q4_0) {
         if (ggml_cpu_has_avx2() || (ggml_cpu_has_sve() && ggml_cpu_has_matmul_int8() && ggml_cpu_get_sve_cnt() == QK8_0)) {
-            if (cur->ne[1] % 8 == 0) {
+            if (repack_shape<block_q4_0, QK4_0, 8>(cur).bytes != 0) {
                 return &q4_0_8x8_q8_0;
             }
         }
         if (ggml_cpu_has_neon() && ggml_cpu_has_matmul_int8()) {
-            if (cur->ne[1] % 4 == 0) {
+            if (repack_shape<block_q4_0, QK4_0, 4>(cur).bytes != 0) {
                 return &q4_0_4x8_q8_0;
             }
         }
         if (ggml_cpu_has_neon() && ggml_cpu_has_dotprod()) {
-            if (cur->ne[1] % 4 == 0) {
+            if (repack_shape<block_q4_0, QK4_0, 4>(cur).bytes != 0) {
                 return &q4_0_4x4_q8_0;
             }
         }
@@ -4637,12 +4511,12 @@ static const ggml::cpu::tensor_traits * ggml_repack_get_optimal_repack_type(cons
         }
     } else if (cur->type == GGML_TYPE_IQ4_NL) {
         if (ggml_cpu_has_avx2()) {
-            if (cur->ne[1] % 8 == 0) {
+            if (repack_shape<block_iq4_nl, QK4_NL, 8>(cur).bytes != 0) {
                 return &iq4_nl_8x8_q8_0;
             }
         }
         if (ggml_cpu_has_neon() && ggml_cpu_has_dotprod()) {
-            if (cur->ne[1] % 4 == 0) {
+            if (repack_shape<block_iq4_nl, QK4_NL, 4>(cur).bytes != 0) {
                 return &iq4_nl_4x4_q8_0;
             }
         }
@@ -4659,12 +4533,12 @@ static const ggml::cpu::tensor_traits * ggml_repack_get_optimal_repack_type(cons
         }
     } else if (cur->type == GGML_TYPE_MXFP4) {
         if (ggml_cpu_has_avx2()) {
-            if (cur->ne[1] % 8 == 0) {
+            if (repack_shape<block_mxfp4, QK_MXFP4, 8>(cur).bytes != 0) {
                 return &mxfp4_8x8_q8_0;
             }
         }
         if (ggml_cpu_has_neon() && ggml_cpu_has_dotprod()) {
-            if (cur->ne[1] % 4 == 0) {
+            if (repack_shape<block_mxfp4, QK_MXFP4, 4>(cur).bytes != 0) {
                 return &mxfp4_4x4_q8_0;
             }
         }

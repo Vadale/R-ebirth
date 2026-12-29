@@ -11,7 +11,10 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { std::abort();
 // @PACKERS@
 
 // Model feature decisions without executing architecture-specific instructions.
-static const int * select_repack(const ggml_tensor * cur, bool avx, bool dot, bool i8mm, bool avx512 = false) {
+static const int * select_repack(const ggml_tensor * cur, bool avx, bool dot, bool i8mm,
+                                 bool avx512 = false, int sve_bytes = 0) {
+    auto ggml_cpu_has_sve = [=] { return sve_bytes != 0; };
+    auto ggml_cpu_get_sve_cnt = [=] { return sve_bytes; };
     auto ggml_cpu_has_avx512 = [=] { return avx512; };
     auto ggml_cpu_has_avx2 = [=] { return avx; };
     auto ggml_cpu_has_neon = [=] { return dot || i8mm; };
@@ -22,6 +25,10 @@ static const int * select_repack(const ggml_tensor * cur, bool avx, bool dot, bo
     static const int q6_K_8x8_q8_K = 68, q6_K_8x4_q8_K = 64;
     static const int q4_K_8x8_q8_K = 8, q4_K_8x4_q8_K = 4;
     static const int q8_0_4x8_q8_0 = 8, q8_0_4x4_q8_0 = 4;
+    // Encode the format, row group and interleave for the 32-value blocks.
+    static const int q4_0_4x4_q8_0 = 144, q4_0_4x8_q8_0 = 148, q4_0_8x8_q8_0 = 188;
+    static const int iq4_nl_4x4_q8_0 = 244, iq4_nl_8x8_q8_0 = 288;
+    static const int mxfp4_4x4_q8_0 = 344, mxfp4_8x8_q8_0 = 388;
     // @SELECT@
     return nullptr;
 }
@@ -122,6 +129,28 @@ static std::pair<int, int> scale_pair(const uint8_t * z, int i) {
     return {(z[i-4] >> 6) * 16 + z[i+4] % 16, (z[i] >> 6) * 16 + z[i+4] / 16};
 }
 
+template<int Width, class Pack, class Source, class Destination>
+static void check_rejected_sizes(ggml_tensor t, int step, Pack pack, Source & src, Destination & dst) {
+    static_assert(sizeof(src) == sizeof(dst));
+    // Either large dimension would previously narrow to the small tensor.
+    memset(dst, 0x55, sizeof(dst));
+    auto wide = t;
+    wide.ne[0] += (1LL << 32) * Width;
+    auto tall = t;
+    tall.ne[1] += 1LL << 32;
+    assert(pack(&wide, step, src, sizeof(src)) == -1);
+    assert(pack(&tall, step, src, sizeof(src)) == -1);
+    assert(pack(&t, step, src, sizeof(src) - 1) == -1);
+    assert(pack(&t, step, src, sizeof(src) + 1) == -1);
+    auto partial = t;
+    partial.ne[0] += 8;
+    assert(pack(&partial, step, src, sizeof(src)) == -1);
+    auto * result = reinterpret_cast<unsigned char *>(&dst);
+    for (size_t j = 0; j < sizeof(dst); ++j) {
+        assert(result[j] == 0x55);
+    }
+}
+
 template<class Block, class Packed, class Pack>
 static void check_k(ggml_type type, int step, Pack pack) {
     static_assert(sizeof(Packed) == 8 * sizeof(Block));
@@ -136,24 +165,7 @@ static void check_k(ggml_type type, int step, Pack pack) {
     t.ne[2] = 2;
     t.data = dst;
 
-    // Either large dimension would previously narrow to the small tensor above.
-    memset(dst, 0x55, sizeof(dst));
-    auto wide = t;
-    wide.ne[0] += (1LL << 32) * QK_K;
-    auto tall = t;
-    tall.ne[1] += 1LL << 32;
-    assert(pack(&wide, step, src, sizeof(src)) == -1);
-    assert(pack(&tall, step, src, sizeof(src)) == -1);
-    assert(pack(&t, step, src, sizeof(src) - 1) == -1);
-    assert(pack(&t, step, src, sizeof(src) + 1) == -1);
-    auto partial = t;
-    partial.ne[0] += 8;
-    assert(pack(&partial, step, src, sizeof(src)) == -1);
-    auto * result = reinterpret_cast<unsigned char *>(&dst);
-    for (size_t j = 0; j < sizeof(dst); ++j) {
-        assert(result[j] == 0x55);
-    }
-
+    check_rejected_sizes<QK_K>(t, step, pack, src, dst);
     assert(pack(&t, step, src, sizeof(src)) == 0);
     for (int row = 0; row < 32; ++row) {
         const int lane = row % 8;
@@ -188,7 +200,89 @@ static void check_k(ggml_type type, int step, Pack pack) {
     }
 }
 
+template<class Block, class Packed, int Width, int Group, class Pack>
+static void check_4bit(ggml_type type, int step, Pack pack) {
+    static_assert(Width == 32 && sizeof(Packed) == Group * sizeof(Block));
+    constexpr int cols = 3;
+    Block src[4 * Group * cols]{};
+    Packed dst[4 * cols]{};
+    auto t = tensor(type, Width * cols, 2 * Group);
+    t.ne[2] = 2;
+    t.data = dst;
+
+    check_rejected_sizes<Width>(t, step, pack, src, dst);
+    auto large = tensor(type, Width * 32768LL, 65536);
+    auto wide = tensor(type, Width * (1LL << 32), Group);
+    auto tall = tensor(type, Width, 1LL << 32);
+    auto shape = repack_shape<Block, Width, Group>;
+    assert(shape(&large).bytes == (size_t(1) << 31) * sizeof(Block));
+    assert(shape(&wide).blocks_per_row == (1ULL << 32));
+    assert(shape(&tall).rows == (1ULL << 32));
+
+    // Independent row-to-lane mapping, including Q4_0 sign bits and MXFP4 exponents.
+    Packed expected[4 * cols]{};
+    for (int row = 0; row < 4 * Group; ++row) {
+        for (int col = 0; col < cols; ++col) {
+            const int index = row * cols + col;
+            const int lane = row % Group;
+            auto & in = src[index];
+            auto & out = expected[(row / Group) * cols + col];
+            if constexpr (std::is_same_v<Block, block_mxfp4>) {
+                out.e[lane] = in.e = 1 + index;
+            } else {
+                out.d[lane] = in.d = 0x3100 + index;
+            }
+            for (int j = 0; j < Width/2; ++j) {
+                in.qs[j] = (17 * index + 29 * j) % 256;
+                const int offset = (j/step * Group + lane) * step + j%step;
+                out.qs[offset] = in.qs[j] ^ (type == GGML_TYPE_Q4_0 ? 0x88 : 0);
+            }
+        }
+    }
+    assert(pack(&t, step, src, sizeof(src)) == 0);
+    assert(memcmp(expected, dst, sizeof(dst)) == 0);
+}
+
+static void check_4bit_selection(ggml_type type, int tag) {
+    const bool q4 = type == GGML_TYPE_Q4_0;
+    for (int rows : {4, 8, 12, 16}) {
+        auto t = tensor(type, 32, rows);
+        auto avx = select_repack(&t, true, false, false);
+        assert(rows % 8 == 0 ? avx && *avx == tag + 88 : !avx);
+        auto dot = select_repack(&t, false, true, false);
+        assert(dot && *dot == tag + 44);
+        auto i8mm = select_repack(&t, false, false, true);
+        assert(q4 ? i8mm && *i8mm == tag + 48 : !i8mm);
+        for (int sve : {0, 32, 64}) {
+            auto arm = select_repack(&t, false, true, true, false, sve);
+            const int chosen = q4 ? (sve == 32 && rows % 8 == 0 ? 88 : 48) : 44;
+            assert(arm && *arm == tag + chosen);
+        }
+        assert(!select_repack(&t, false, false, false));
+    }
+    auto large = tensor(type, 32 * 32768LL, 65536);
+    assert(select_repack(&large, true, false, false));
+    assert(select_repack(&large, false, true, false));
+    for (auto bad : {tensor(type, 40, 8), tensor(type, 32, 6), tensor(type, 32, 0),
+                     tensor(type, 0, 8), tensor(type, 32, -8), tensor(type, 1LL << 60, 8)}) {
+        assert(!select_repack(&bad, true, false, false));
+        assert(!select_repack(&bad, false, true, false));
+        assert(!select_repack(&bad, false, false, true));
+    }
+}
+
 int main() {
+    for (int step : {4, 8}) {
+        check_4bit<block_q4_0, block_q4_0x4, QK4_0, 4>(GGML_TYPE_Q4_0, step, repack_q4_0_to_q4_0_4_bl);
+    }
+    check_4bit<block_q4_0, block_q4_0x8, QK4_0, 8>(GGML_TYPE_Q4_0, 8, repack_q4_0_to_q4_0_8_bl);
+    check_4bit<block_iq4_nl, block_iq4_nlx4, QK4_NL, 4>(GGML_TYPE_IQ4_NL, 4, repack_iq4_nl_to_iq4_nl_4_bl);
+    check_4bit<block_iq4_nl, block_iq4_nlx8, QK4_NL, 8>(GGML_TYPE_IQ4_NL, 8, repack_iq4_nl_to_iq4_nl_8_bl);
+    check_4bit<block_mxfp4, block_mxfp4x4, QK_MXFP4, 4>(GGML_TYPE_MXFP4, 4, repack_mxfp4_to_mxfp4_4_bl);
+    check_4bit<block_mxfp4, block_mxfp4x8, QK_MXFP4, 8>(GGML_TYPE_MXFP4, 8, repack_mxfp4_to_mxfp4_8_bl);
+    check_4bit_selection(GGML_TYPE_Q4_0, 100);
+    check_4bit_selection(GGML_TYPE_IQ4_NL, 200);
+    check_4bit_selection(GGML_TYPE_MXFP4, 300);
     check_k<block_q2_K, block_q2_Kx8>(GGML_TYPE_Q2_K, 8, repack_q2_K_to_q2_K_8_bl);
     for (int step : {4, 8}) {
         check_k<block_q5_K, block_q5_Kx8>(GGML_TYPE_Q5_K, step, repack_q5_K_to_q5_K_8_bl);

@@ -85,3 +85,7 @@ WP5 ablation hook is the project's first vendored patch.
 - `0017-cpu-k-repack.diff` (D-072) validates tensor dimensions and
   byte counts for eight-row Q2_K, Q5_K and Q6_K CPU repacking. A shared
   loop uses `size_t` for row, column and group offsets.
+
+- `0018-cpu-32-repack.diff` (D-073) shares a checked loop for four-row
+  and eight-row Q4_0, IQ4_NL and MXFP4 repacking. Validate complete
+  blocks and row groups before selecting each path.

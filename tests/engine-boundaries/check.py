@@ -64,15 +64,20 @@ def main():
             segment(cpu, 'static block_q2_Kx8 make_block_q2_Kx8(', 'static block_q2_Kx16 '),
             segment(cpu, 'static block_q4_Kx8 make_block_q4_Kx8(', 'static block_q4_Kx16 '),
             segment(cpu, 'static block_q8_0x4 make_block_q8_0x4(', 'static block_q4_0x4 '),
+            segment(cpu, 'static block_q4_0x4 make_block_q4_0x4(', 'static block_q4_0x16 '),
             segment(cpu, 'struct repack_layout {', 'static int repack_q4_K_to_q4_K_16_bl('),
             segment(cpu, 'template<class Block, class Packed, Packed (*MakeBlock)',
                     'static int repack_q2_K_to_q2_K_16_bl('),
-            segment(cpu, 'static int repack_q5_K_to_q5_K_8_bl(', 'static int repack_q4_0_to_q4_0_8_bl('),
-            segment(cpu, 'static int repack_q8_0_to_q8_0_4_bl(', 'static block_q8_0x16 '),
+            segment(cpu, 'static int repack_q5_K_to_q5_K_8_bl(', 'static block_q8_0x16 '),
+            segment(cpu, 'static int repack_q4_0_to_q4_0_4_bl(', '// Validate the full shape'),
+            segment(cpu, 'static block_iq4_nlx4 make_block_iq4_nlx4(', 'static block_iq4_nlx16 '),
+            segment(cpu, 'static block_mxfp4x4 make_block_mxfp4x4(', 'namespace ggml::cpu::repack {'),
         ]
         select = [segment(cpu, 'if (cur->type == GGML_TYPE_' + fmt + ') {',
                           'if (ggml_cpu_has_riscv_v())') + '}'
-                  for fmt in ('Q2_K', 'Q4_K', 'Q8_0')]
+                  for fmt in ('Q2_K', 'Q4_K', 'Q8_0', 'Q4_0', 'IQ4_NL')]
+        select.append(segment(cpu, 'if (cur->type == GGML_TYPE_MXFP4) {',
+                              '} else if (cur->type == GGML_TYPE_Q8_0)') + '}')
         select.append(segment(cpu, 'if (cur->type == GGML_TYPE_Q5_K) {',
                               '} else if (cur->type == GGML_TYPE_IQ4_NL)') + '}')
         unit = Path(__file__).with_name('repack.cpp').read_text()

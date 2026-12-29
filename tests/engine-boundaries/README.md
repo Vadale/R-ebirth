@@ -99,6 +99,16 @@ Oversized dimensions that would truncate to a small tensor must fail
 without changing the output buffer. The fixture simulates AVX-512 and
 Arm feature selection and never allocates the large tensors.
 
+## Q4_0, IQ4_NL and MXFP4 repacking (D-073)
+
+Check the seven supported combinations of row group and interleave on
+multi-plane tensors with distinct data for every block. The independent
+byte layout includes Q4_0 sign conversion, IQ4_NL scales and MXFP4
+exponents. Test oversized dimensions with small buffers and require
+rejection without a write. Simulate AVX2, NEON and SVE decisions,
+including the Q4_0 four-row fallback when eight rows do not fit.
+These checks do not run architecture-specific multiplication kernels.
+
 ## Commands and CI routes
 
 `python3 tests/engine-boundaries/check.py --evidence <new-directory>` compiles
