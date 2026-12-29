@@ -1,0 +1,65 @@
+diff --git a/src/llama-context.cpp b/src/llama-context.cpp
+index 1b7be8d..82424e6 100644
+--- a/src/llama-context.cpp
++++ b/src/llama-context.cpp
+@@ -1505,6 +1505,23 @@ int llama_context::encode(const llama_batch & batch_inp) {
+     auto * t_embd    = res->get_embd_pooled() ? res->get_embd_pooled() : res->get_embd();
+     auto * t_h_nextn = cparams.embeddings_nextn ? res->get_h_nextn() : nullptr;
+
++    // Both unpooled outputs use the same token rows but have separate capacities.
++    // Check them before queuing any transfers for this batch.
++    const bool unpooled   = cparams.pooling_type == LLAMA_POOLING_TYPE_NONE;
++    const bool copy_embd  = embd.data && t_embd;
++    const bool copy_nextn = unpooled && embd_nextn.data && t_h_nextn;
++    size_t token_embd_bytes = 0;
++    if (unpooled && (copy_embd || copy_nextn)) {
++        const uint64_t count = uint64_t(n_tokens) * hparams.n_embd_out();
++        if (count > std::numeric_limits<size_t>::max() / sizeof(float) ||
++            (copy_embd  && count > embd.size) ||
++            (copy_nextn && count > embd_nextn.size)) {
++            LLAMA_LOG_ERROR("%s: encoder embeddings exceed output capacity\n", __func__);
++            return -2;
++        }
++        token_embd_bytes = size_t(count) * sizeof(float);
++    }
++
+     // extract logits
+     if (logits.data && t_logits) {
+         ggml_backend_t backend_res = ggml_backend_sched_get_tensor_backend(sched.get(), t_logits);
+@@ -1515,7 +1532,7 @@ int llama_context::encode(const llama_batch & batch_inp) {
+     }
+
+     // extract embeddings
+-    if (embd.data && t_embd) {
++    if (copy_embd) {
+         ggml_backend_t backend_embd = ggml_backend_sched_get_tensor_backend(sched.get(), t_embd);
+         GGML_ASSERT(backend_embd != nullptr);
+
+@@ -1524,10 +1541,7 @@ int llama_context::encode(const llama_batch & batch_inp) {
+                 {
+                     // extract token embeddings
+                     GGML_ASSERT(embd.data != nullptr);
+-                    const uint32_t n_embd_out = hparams.n_embd_out();
+-
+-                    GGML_ASSERT(n_tokens*n_embd_out <= (int64_t) embd.size);
+-                    ggml_backend_tensor_get_async(backend_embd, t_embd, embd.data, 0, n_tokens*n_embd_out*sizeof(float));
++                    ggml_backend_tensor_get_async(backend_embd, t_embd, embd.data, 0, token_embd_bytes);
+                 } break;
+             case LLAMA_POOLING_TYPE_MEAN:
+             case LLAMA_POOLING_TYPE_CLS:
+@@ -1570,13 +1584,11 @@ int llama_context::encode(const llama_batch & batch_inp) {
+     }
+
+     // extract nextn embeddings (hidden state before the final output norm)
+-    if (embd_nextn.data && t_h_nextn && cparams.pooling_type == LLAMA_POOLING_TYPE_NONE) {
++    if (copy_nextn) {
+         ggml_backend_t backend_h = ggml_backend_sched_get_tensor_backend(sched.get(), t_h_nextn);
+         GGML_ASSERT(backend_h != nullptr);
+
+-        const uint32_t n_embd = hparams.n_embd_out();
+-        GGML_ASSERT(n_tokens*n_embd <= (int64_t) embd_nextn.size);
+-        ggml_backend_tensor_get_async(backend_h, t_h_nextn, embd_nextn.data, 0, n_tokens*n_embd*sizeof(float));
++        ggml_backend_tensor_get_async(backend_h, t_h_nextn, embd_nextn.data, 0, token_embd_bytes);
+     }
+
+     // TODO: hacky solution

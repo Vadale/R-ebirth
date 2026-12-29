@@ -89,3 +89,7 @@ WP5 ablation hook is the project's first vendored patch.
 - `0018-cpu-32-repack.diff` (D-073) shares a checked loop for four-row
   and eight-row Q4_0, IQ4_NL and MXFP4 repacking. Validate complete
   blocks and row groups before selecting each path.
+
+- `0019-encoder-embeddings.diff` (D-074) widens the encoder token
+  count before multiplication and checks the byte range and the
+  capacities of both active outputs before copying.

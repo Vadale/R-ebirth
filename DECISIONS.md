@@ -2572,3 +2572,18 @@ including the Q4_0 fallback for Arm CPUs. Leave sixteen-row paths unchanged.
 
 Retain the model-free regression for dimensions, CPU selection and packed
 bytes on vendor updates. No change to public APIs, dependencies or goldens.
+
+## D-074 — Encoder embedding copy sizes
+
+Approved 2026-12-29. Keep llama.cpp b10828 and apply local patch 0019.
+D-068 covers decoding. The encoder still multiplied two unsigned 32-bit
+counts in both the capacity checks and the transfers for unpooled token
+embeddings and optional NextN hidden states.
+
+Multiply in 64 bits once. Check the float count against each active
+destination and the byte range before queuing any output transfer.
+Return the existing output capacity error on failure. Preserve pooling,
+NextN selection, buffer layout and the decoder. No API, dependency,
+floating-point or reference changes.
+
+Retain the model-free count and capacity regressions on vendor updates.

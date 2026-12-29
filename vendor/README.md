@@ -128,3 +128,10 @@ See `tests/engine-boundaries/README.md` for the regression.
 Patch 0018 uses the checked layout from 0015 for four-row and eight-row
 groups of 32-value blocks. The b10828 pin, upstream archive and pre-patch
 tree are unchanged. See `tests/engine-boundaries/README.md` for the regression.
+
+## D-074 — Encoder embedding copy sizes
+
+Patch 0019 checks the shared token count times output width against each
+active embedding buffer and the byte limit before encoder transfers.
+The b10828 pin, upstream archive and pre-patch tree are unchanged.
+See `tests/engine-boundaries/README.md` for the regression.
