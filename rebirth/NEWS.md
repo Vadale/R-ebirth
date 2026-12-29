@@ -1,5 +1,8 @@
 # relm development version
 
+* Check image resize filter sizes before allocating coefficient tables
+  and preserve the full offsets when sampling rows and columns.
+
 * Check tensor dimensions and preserve the full block count when the CPU
   backend rearranges Q4_K or Q8_0 weights for matrix multiplication.
 

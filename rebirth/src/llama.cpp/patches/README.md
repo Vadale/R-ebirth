@@ -77,3 +77,7 @@ WP5 ablation hook is the project's first vendored patch.
 - `0015-cpu-repack.diff` (D-070) checks dimensions before CPU buffer
   selection and keeps block counts, offsets and strides in `size_t`
   for eight-row Q4_K and four-row Q8_0.
+
+- `0016-resize-weights.diff` (D-071) checks the per-axis filter layout
+  before allocating resize coefficients and uses `size_t` for table
+  lengths and offsets in both passes.

@@ -2524,3 +2524,21 @@ the 16-row implementations stay unchanged.
 
 Keep the model-free byte and size regressions at the next vendor review.
 No public API, dependency, quantization or reference changes.
+
+## D-071 — Resize filter coefficient tables
+
+Approved 2026-12-29. Keep llama.cpp b10828 and apply local patch 0016.
+The image resampler computed coefficient counts and offsets in signed
+`int` before converting them to the vector index type. The registered
+Qwen2-VL configuration fits the old limits. Other image preprocessors
+can use different target dimensions and filters.
+
+Check the kernel width and the capacities of both coefficient vectors
+and the range table before allocating them. Share the checked layout
+between coefficient generation and sampling on each axis. Clamp the
+upper input bound before converting it to an integer. A size error
+propagates through the existing exception handler in `mtmd_tokenize`.
+
+Retain the model-free layout and pixel regressions on vendor updates.
+Keep filter coefficients, rounding, public APIs, dependencies and
+reference data unchanged.
