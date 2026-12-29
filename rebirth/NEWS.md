@@ -1,5 +1,8 @@
 # relm development version
 
+* Check tensor dimensions and preserve the full block count when the CPU
+  backend rearranges Q4_K or Q8_0 weights for matrix multiplication.
+
 * Preserve the full index count for transposed KV caches and reject
   oversized index tensors before allocation.
 

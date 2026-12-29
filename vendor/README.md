@@ -17,7 +17,7 @@ the full prune manifest and reproduction steps) is
 | License | MIT (reproduced in the repo-root `NOTICE`) |
 | Release tarball SHA256 | `da0a960b36505081df726d35552ae71e84c5b7da313d41d9c52055f0d85b0247` |
 | Pruned tree SHA256 (pre-patch) | `e89c0d0b00b6d31cccf55ff5463a06455617341c15b966d5daeda89fb03b27b5` |
-| Pruned tree SHA256 (post-patch) | `71b7a05a512fbc1daf2cb63ddc5799d9fb7648ac561c84999bf1584cc9e9c9c6` |
+| Pruned tree SHA256 (post-patch) | `8591a5d33a4ce9879b0b62b89143f5485851b63be3ceedaf23d4d6b00c6baf26` |
 
 The snapshot includes the multimodal library sources (`tools/mtmd/` +
 `vendor/stb/stb_image.h` + `vendor/miniaudio/miniaudio.h` + `vendor/hash/`),
@@ -101,4 +101,11 @@ Patch 0014 widens the transposed V index count and rejects index
 tensors whose aligned storage cannot be represented. Graph callers
 handle this failure before scheduling. The b10828 pin, upstream
 archive and pre-patch tree are unchanged.
+See `tests/engine-boundaries/README.md` for the regression.
+
+## D-070 — CPU weight repacking
+
+Patch 0015 validates tensor shapes and uses full-width counts when
+repacking eight rows of Q4_K or four rows of Q8_0. The b10828 pin,
+upstream archive and pre-patch tree are unchanged.
 See `tests/engine-boundaries/README.md` for the regression.

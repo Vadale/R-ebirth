@@ -2506,3 +2506,21 @@ index tensor size. Memory availability still depends on the backend.
 Keep index order, attention, public APIs, dependencies and reference
 data unchanged. Recheck the builder and its callers at the next vendor
 update and retain the model-free regression.
+
+## D-070 — CPU repacking counts for Q4_K and Q8_0
+
+Approved 2026-12-29. Keep llama.cpp b10828 and apply local patch 0015.
+Two CPU weight converters narrowed row and block counts to `int`.
+Multiplication could overflow before conversion to the byte count
+or source index type. The registered weights fit the old limits.
+
+Check complete row groups, block divisibility, signed tensor elements
+and addressable bytes before selecting the optimized buffer. The buffer
+setter assumes success, so an unsupported shape must be excluded during
+selection. Use the same checked layout to verify the supplied bytes and
+bound the row loop, group offsets and source advance. Preserve the two
+interleave modes and the original block converters. Other formats and
+the 16-row implementations stay unchanged.
+
+Keep the model-free byte and size regressions at the next vendor review.
+No public API, dependency, quantization or reference changes.

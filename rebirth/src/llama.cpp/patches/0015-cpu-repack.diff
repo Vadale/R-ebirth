@@ -1,0 +1,131 @@
+diff --git a/ggml/src/ggml-cpu/repack.cpp b/ggml/src/ggml-cpu/repack.cpp
+index 1f3361a..f676a72 100644
+--- a/ggml/src/ggml-cpu/repack.cpp
++++ b/ggml/src/ggml-cpu/repack.cpp
+@@ -3228,4 +3228,34 @@ static int repack_q4_0_to_q4_0_4_bl(struct ggml_tensor * t, int interleave_block
+ }
+
++// Validate the full shape before choosing a repack buffer. Its setter cannot
++// report a size error, so unsupported shapes must use another buffer type.
++struct repack_layout {
++    size_t rows;
++    size_t blocks_per_row;
++    size_t bytes;
++};
++
++template<class Block, int Width, int Group>
++static repack_layout repack_shape(const ggml_tensor * t) {
++    if (t->ne[0] <= 0 || t->ne[0] % Width != 0 || t->ne[1] % Group != 0) {
++        return {};
++    }
++
++    int64_t elements = t->ne[0];
++    for (int i = 1; i < GGML_MAX_DIMS; ++i) {
++        if (t->ne[i] <= 0 || t->ne[i] > INT64_MAX / elements) {
++            return {};
++        }
++        elements *= t->ne[i];
++    }
++
++    const uint64_t blocks = elements / Width;
++    if (blocks > SIZE_MAX / sizeof(Block)) {
++        return {};
++    }
++    // A group fits in the tensor, so its offsets and stride fit in size_t too.
++    return {size_t(elements / t->ne[0]), size_t(t->ne[0] / Width), size_t(blocks) * sizeof(Block)};
++}
++
+ static int repack_q4_K_to_q4_K_8_bl(struct ggml_tensor * t, int interleave_block, const void * GGML_RESTRICT data, size_t data_size) {
+     GGML_ASSERT(t->type == GGML_TYPE_Q4_K);
+@@ -3236,25 +3266,19 @@ static int repack_q4_K_to_q4_K_8_bl(struct ggml_tensor * t, int interleave_block
+     const block_q4_K * src = (const block_q4_K*) data;
+     block_q4_K dst_tmp[8];
+-    int nrow = ggml_nrows(t);
+-    int nblocks = t->ne[0] / QK_K;
+-
+-    GGML_ASSERT(data_size == nrow * nblocks * sizeof(block_q4_K));
+-
+-    if (t->ne[1] % nrows_interleaved != 0 || t->ne[0] % 8 != 0) {
++    const auto layout = repack_shape<block_q4_K, QK_K, 8>(t);
++    if (!layout.bytes || data_size != layout.bytes) {
+         return -1;
+     }
+
+-    for (int b = 0; b < nrow; b += nrows_interleaved) {
+-        for (int64_t x = 0; x < nblocks; x++) {
++    for (size_t b = 0; b < layout.rows; b += nrows_interleaved) {
++        for (size_t x = 0; x < layout.blocks_per_row; x++) {
+             for (int i  = 0; i < nrows_interleaved; i++ ) {
+-                dst_tmp[i] = src[x + i * nblocks];
++                dst_tmp[i] = src[x + i * layout.blocks_per_row];
+             }
+             *dst++ = make_block_q4_Kx8(dst_tmp, interleave_block);
+         }
+-        src += nrows_interleaved * nblocks;
++        src += nrows_interleaved * layout.blocks_per_row;
+     }
+     return 0;
+-
+-    GGML_UNUSED(data_size);
+ }
+
+@@ -3488,21 +3512,17 @@ static int repack_q8_0_to_q8_0_4_bl(struct ggml_tensor *       t,
+     const block_q8_0 * src = (const block_q8_0 *) data;
+     block_q8_0         dst_tmp[4];
+-    int                nrow    = ggml_nrows(t);
+-    int                nblocks = t->ne[0] / QK8_0;
+-
+-    GGML_ASSERT(data_size == nrow * nblocks * sizeof(block_q8_0));
+-
+-    if (t->ne[1] % nrows_interleaved != 0 || t->ne[0] % 8 != 0) {
++    const auto layout = repack_shape<block_q8_0, QK8_0, 4>(t);
++    if (!layout.bytes || data_size != layout.bytes) {
+         return -1;
+     }
+
+-    for (int b = 0; b < nrow; b += nrows_interleaved) {
+-        for (int64_t x = 0; x < nblocks; x++) {
++    for (size_t b = 0; b < layout.rows; b += nrows_interleaved) {
++        for (size_t x = 0; x < layout.blocks_per_row; x++) {
+             for (int i = 0; i < nrows_interleaved; i++) {
+-                dst_tmp[i] = src[x + i * nblocks];
++                dst_tmp[i] = src[x + i * layout.blocks_per_row];
+             }
+             *dst++ = make_block_q8_0x4(dst_tmp, interleave_block);
+         }
+-        src += nrows_interleaved * nblocks;
++        src += nrows_interleaved * layout.blocks_per_row;
+     }
+     return 0;
+@@ -4599,15 +4619,15 @@ static const ggml::cpu::tensor_traits * ggml_repack_get_optimal_repack_type(cons
+     } else if (cur->type == GGML_TYPE_Q4_K) {
+         if (ggml_cpu_has_avx2()) {
+-            if (cur->ne[1] % 8 == 0) {
++            if (repack_shape<block_q4_K, QK_K, 8>(cur).bytes != 0) {
+                 return &q4_K_8x8_q8_K;
+             }
+         }
+         if (ggml_cpu_has_neon() && ggml_cpu_has_matmul_int8()) {
+-            if (cur->ne[1] % 8 == 0) {
++            if (repack_shape<block_q4_K, QK_K, 8>(cur).bytes != 0) {
+                 return &q4_K_8x8_q8_K;
+             }
+         }
+         if (ggml_cpu_has_neon() && ggml_cpu_has_dotprod()) {
+-            if (cur->ne[1] % 8 == 0) {
++            if (repack_shape<block_q4_K, QK_K, 8>(cur).bytes != 0) {
+                 return &q4_K_8x4_q8_K;
+             }
+@@ -4698,10 +4718,10 @@ static const ggml::cpu::tensor_traits * ggml_repack_get_optimal_repack_type(cons
+     } else if (cur->type == GGML_TYPE_Q8_0) {
+         if (ggml_cpu_has_neon() && ggml_cpu_has_matmul_int8()) {
+-            if (cur->ne[1] % 4 == 0) {
++            if (repack_shape<block_q8_0, QK8_0, 4>(cur).bytes != 0) {
+                 return &q8_0_4x8_q8_0;
+             }
+         }
+         if (ggml_cpu_has_neon() && ggml_cpu_has_dotprod()) {
+-            if (cur->ne[1] % 4 == 0) {
++            if (repack_shape<block_q8_0, QK8_0, 4>(cur).bytes != 0) {
+                 return &q8_0_4x4_q8_0;
+             }
