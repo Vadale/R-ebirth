@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Model-free regression of bundled KV, embedding, grammar, projector, position and index code.
+"""Model-free regression of CPU repacking, KV, embedding, grammar, projector, position and index code.
 
 Linux and macOS Rust CI run this. Metal arithmetic is evaluated as C++ with
 matching scalar types; this does not execute a GPU kernel or prove GPU support.
@@ -59,6 +59,21 @@ def main():
         return result
 
     try:
+        cpu = read('ggml/src/ggml-cpu/repack.cpp')
+        packers = [
+            segment(cpu, 'static block_q4_Kx8 make_block_q4_Kx8(', 'static block_q4_Kx16 '),
+            segment(cpu, 'static block_q8_0x4 make_block_q8_0x4(', 'static block_q4_0x4 '),
+            segment(cpu, 'struct repack_layout {', 'static int repack_q4_K_to_q4_K_16_bl('),
+            segment(cpu, 'static int repack_q8_0_to_q8_0_4_bl(', 'static block_q8_0x16 '),
+        ]
+        select = [segment(cpu, 'if (cur->type == GGML_TYPE_' + fmt + ') {',
+                          'if (ggml_cpu_has_riscv_v())') + '}'
+                  for fmt in ('Q4_K', 'Q8_0')]
+        unit = Path(__file__).with_name('repack.cpp').read_text()
+        assert unit.count('// @PACKERS@') == unit.count('// @SELECT@') == 1
+        unit = unit.replace('// @PACKERS@', '\n'.join(packers)).replace('// @SELECT@', '\n'.join(select))
+        (out / 'repack.cpp').write_text(unit)
+
         cache = read('src/llama-kv-cache.cpp')
         slots = segment(read('src/llama-kv-cache.h'), '    struct slot_info {', '    using slot_info_vec_t')
         builder = segment(cache, 'ggml_tensor * llama_kv_cache::build_input_v_idxs(',
@@ -194,8 +209,10 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
                                     + '\n'.join(structs) + '\n' + metal_test)
         flags = ['-std=c++17','-O1','-g','-fsanitize=address,undefined',
                  '-fno-sanitize-recover=all','-fno-omit-frame-pointer']
-        for name in ['kv','embedding','rgb','minicpm','granite','grammar','image','metal']:
+        for name in ['repack','kv','embedding','rgb','minicpm','granite','grammar','image','metal']:
             extra = ['-Werror=format', '-I'+str(vendor/'tools/mtmd')] if name in ('granite', 'minicpm', 'rgb') else []
+            if name == 'repack':
+                extra = ['-I'+str(vendor/'ggml/src'), '-I'+str(vendor/'ggml/src/ggml-cpu')]
             run(name+'-compile',[args.cxx,*flags,'-I'+str(vendor/'src'),
                 '-I'+str(vendor/'include'),'-I'+str(vendor/'ggml/include'),
                 *extra,str(out/(name+'.cpp')),'-o',str(out/name)])
@@ -207,7 +224,7 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
         raise
     finally:
         (out/'result.json').write_text(json.dumps(state,indent=2)+'\n')
-    print('PASS KV indices, embedding copy, RGB staging, MiniCPM-V window mask, Granite projector formatting, grammar, image positions and Metal arithmetic')
+    print('PASS CPU repacking, KV indices, embedding copy, RGB staging, MiniCPM-V window mask, Granite projector formatting, grammar, image positions and Metal arithmetic')
 
 
 if __name__ == '__main__':

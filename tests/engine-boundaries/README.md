@@ -69,6 +69,17 @@ streams check every index in both layouts, including a valid call
 after failure. The fixture never allocates the large tensors or loads
 weights.
 
+## CPU weight repacking (D-070)
+
+The Linux and macOS jobs compile the eight-row Q4_K and four-row Q8_0
+packers, their block converters and the corresponding selection branches.
+The fixture simulates CPU features and checks both interleave widths
+against bytes laid out independently from source coordinates. It exercises
+multiple groups and planes, a wrong byte count, incomplete blocks, invalid
+groups, wide counts and the signed element limit. Large cases use shape
+metadata only. These tests do not execute architecture-specific matrix
+multiplication kernels.
+
 ## Commands and CI routes
 
 `python3 tests/engine-boundaries/check.py --evidence <new-directory>` compiles

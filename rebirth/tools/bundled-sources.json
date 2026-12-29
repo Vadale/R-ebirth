@@ -1,11 +1,11 @@
 {
   "bundles": {
     "src/llama-sources.tar.xz": {
-      "bytes": 2007624,
+      "bytes": 2008308,
       "files": {
         "llama.cpp/CMakeLists.txt": "2904ff5f58eecf40ccfee5e18f2c9f01d23d5fc149efd005e260ba278d1193f6",
         "llama.cpp/LICENSE": "94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d",
-        "llama.cpp/VENDORING.md": "b941b9eab25bd827fb7d4128d8d114d416cddf011ea2da0f743eb59a64bfa401",
+        "llama.cpp/VENDORING.md": "0ab1cb68f22c0f94be6544abfc0f8aba7218b4c74fb78771861bf9a419bccd84",
         "llama.cpp/cmake/arm64-apple-clang.cmake": "80d01144241c7a45d1c35461aab1256364f8c7e714c3401a8097a567a8179e03",
         "llama.cpp/cmake/arm64-linux-clang.cmake": "feb7bd04443531e2287638c23a8d1873203d72a2da95e03f9c28433b27e24bd1",
         "llama.cpp/cmake/arm64-windows-llvm.cmake": "f0a603529ab01d7f87b9774f6ac6a6998ec660cb975927859917034e1a8f6319",
@@ -102,7 +102,7 @@
         "llama.cpp/ggml/src/ggml-cpu/ops.h": "15c27f1127f0c9edd9dcd4e684eb8b2bd5d2038b4b32594d4a4b8b827407d33a",
         "llama.cpp/ggml/src/ggml-cpu/quants.c": "a61f1011e49d05b5f99d352b158d5b8e36cf008294bb0db309f72bdd7f1d4e35",
         "llama.cpp/ggml/src/ggml-cpu/quants.h": "918d6755b3e601ec7bb83c7dbf1d73304490651ccbb4072b0d31a2b45df751da",
-        "llama.cpp/ggml/src/ggml-cpu/repack.cpp": "17078a8cab417059b953349ec085d61da9aaffce0d1789812c8dd1a630222bb7",
+        "llama.cpp/ggml/src/ggml-cpu/repack.cpp": "6487e1403ecc3ae04ec6319e0d5cf3aab805f5063dae2997b0e25130b9eee3a4",
         "llama.cpp/ggml/src/ggml-cpu/repack.h": "fe472315b4106400d7890fca308659c74bcdedad1b011a9ba60c02dcd5bef57b",
         "llama.cpp/ggml/src/ggml-cpu/simd-gemm.h": "a00439b2302c255d3599e11c05edfdb47678a689d40313c60963e8678bd82cd4",
         "llama.cpp/ggml/src/ggml-cpu/simd-mappings.h": "d1ca849419a643d4304d82d3921d11b02722ccf69d607a86c2c579b864f700b2",
@@ -472,7 +472,8 @@
         "llama.cpp/patches/0012-rgb-input.diff": "7a319df8adfc44f86f5f169a9ff0e680bc03975cf64c7f592836f82e1cf8b53a",
         "llama.cpp/patches/0013-embedding-copy.diff": "387cd5d2b3be38432fc6d94b8a91dbd5267dc0d11a4ea9f40bc7c76ae442ea5f",
         "llama.cpp/patches/0014-kv-index.diff": "997df9e678941f558f8fce08fc08808d2f09d780e48adaf90829e99b7720e14d",
-        "llama.cpp/patches/README.md": "906532cdc02545027d27639e9c5826f04c48476b95c312a75773435124a9b53c",
+        "llama.cpp/patches/0015-cpu-repack.diff": "1baf3418b1c11cbf69cb1141fd2604b0cf90b51c1e2b3132a951da12df56aa20",
+        "llama.cpp/patches/README.md": "b5a1c49c9cdc1e60f178fe4f0a84c2fe056ad1a0752d5eca9a9b01cec441e17c",
         "llama.cpp/patches/verify_vendored_tree.sh": "128550856847cfc483040e4c8f8db59d599f5d89b363fa8fcee850e08f7496de",
         "llama.cpp/src/CMakeLists.txt": "de67b437cfc5b45751e728a550510718a0477c0186e31ed3994d649e143f18f9",
         "llama.cpp/src/llama-adapter.cpp": "ab85827acea9b3e96451e74426b40076d5feb1e842bd2d63ef8dbdf311420f94",
@@ -779,7 +780,7 @@
         "llama.cpp/vendor/stb/CMakeLists.txt": "e3e1fe4e715be12d736f541f2c3029ab85a919339554ed9fa46e8c3c8e198b5d",
         "llama.cpp/vendor/stb/stb_image.h": "594c2fe35d49488b4382dbfaec8f98366defca819d916ac95becf3e75f4200b3"
       },
-      "sha256": "de6e2c253d9e3ae4c2579043ac0b5effbf15a6c15cfc6c224a88dea0df3e31e3"
+      "sha256": "b8a4870245fc8b00c6a1e6e7a3745d069dff8ccc2353957b6994ea9b81893bc4"
     },
     "src/rust/vendor.tar.xz": {
       "bytes": 948848,
