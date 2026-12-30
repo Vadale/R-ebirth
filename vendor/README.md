@@ -135,3 +135,11 @@ Patch 0019 checks the shared token count times output width against each
 active embedding buffer and the byte limit before encoder transfers.
 The b10828 pin, upstream archive and pre-patch tree are unchanged.
 See `tests/engine-boundaries/README.md` for the regression.
+
+## D-075 — MiniCPM-V position grids
+
+Patch 0020 checks the patch axes before building the legacy and 4.6
+merge factor 2 graphs. Patch 0011 already checks the dense mask path.
+Position vectors use the validated patch count. Downsampling vectors
+use size_t from the first factor. The b10828 pin, upstream archive and
+pre-patch tree are unchanged. See `tests/engine-boundaries/README.md`.

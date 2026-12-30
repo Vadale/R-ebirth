@@ -1,5 +1,9 @@
 # relm development version
 
+* Reject empty MiniCPM-V patch grids or axes longer than 1,024 patches
+  before building the vision graph. This also covers legacy models and
+  MiniCPM-V 4.6 with merge factor 2.
+
 * Preserve the full size of per-token embeddings and optional hidden
   states when copying encoder outputs. Check both destinations before
   starting a transfer.

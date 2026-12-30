@@ -2587,3 +2587,18 @@ NextN selection, buffer layout and the decoder. No API, dependency,
 floating-point or reference changes.
 
 Retain the model-free count and capacity regressions on vendor updates.
+
+## D-075 — MiniCPM-V position grids
+
+Approved 2026-12-30. Apply local patch 0020 to llama.cpp b10828. Both
+MiniCPM-V projectors fill position tables with 1024 entries per axis.
+D-066 already checks the 4.6 dense mask path. Check the same axis bounds
+for legacy and 4.6 merge factor 2 before constructing the graph, including
+warmup. Keep the square mask limit exclusive to the path that builds it.
+
+The validated axes bound the patch count, every reduced count and the
+parent indices. Reuse the patch count for positions and multiply in
+`size_t` when sizing each downsampling vector. Preserve bucket arithmetic,
+coordinate order, merge factors and other projectors. No interface,
+dependency or reference change. Retain the model-free grid regressions
+when updating the engine.

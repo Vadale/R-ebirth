@@ -93,3 +93,7 @@ WP5 ablation hook is the project's first vendored patch.
 - `0019-encoder-embeddings.diff` (D-074) widens the encoder token
   count before multiplication and checks the byte range and the
   capacities of both active outputs before copying.
+
+- `0020-minicpm-grid.diff` (D-075) checks the fixed position table limits
+  on both mask-free MiniCPM-V paths before graph construction. Reuse
+  the patch count for positions and size downsampling vectors in `size_t`.

@@ -17,7 +17,7 @@ from `../rust/rebirth-llm/build.rs` via the `cmake` build-dependency.
 | Upstream release tarball | `https://github.com/ggml-org/llama.cpp/archive/refs/tags/b10828.tar.gz` |
 | Release tarball SHA256 | `da0a960b36505081df726d35552ae71e84c5b7da313d41d9c52055f0d85b0247` |
 | Pruned tree SHA256 (pre-patch) | `e89c0d0b00b6d31cccf55ff5463a06455617341c15b966d5daeda89fb03b27b5` |
-| Pruned tree SHA256 (post-patch) | `5ef35fd6bb603d68521280d98fd843641632c69ba4a0ea427a046ddb6bccd191` |
+| Pruned tree SHA256 (post-patch) | `cf2f60ec2e16ffcb236921f8f32da66b82a5727edee6b84e51fbdd530ae0a0cc` |
 
 D-032 advances b9726 to b10828 (commit
 `3ad1ba7336986d98592d3e28cafd1a406715351f`) for native Spark 2.5 support.
@@ -285,3 +285,11 @@ Patch 0019 checks the shared token count times output width against each
 active embedding buffer and the byte limit before encoder transfers.
 The b10828 pin, upstream archive and pre-patch tree are unchanged.
 See `tests/engine-boundaries/README.md` for the regression.
+
+## D-075 — MiniCPM-V position grids
+
+Patch 0020 checks the patch axes before building the legacy and 4.6
+merge factor 2 graphs. Patch 0011 already checks the dense mask path.
+Position vectors use the validated patch count. Downsampling vectors
+use size_t from the first factor. The b10828 pin, upstream archive and
+pre-patch tree are unchanged. See `tests/engine-boundaries/README.md`.

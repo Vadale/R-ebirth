@@ -932,6 +932,18 @@ static std::unique_ptr<clip_graph> clip_get_graph_builder(clip_ctx * ctx, const 
     const clip_image_f32 & img = imgs.entries[0];
     std::unique_ptr<clip_graph> builder;
 
+    // Mask-free MiniCPM-V paths also fill fixed 1024-entry position tables.
+    // The dense 4.6 path checks both axes and its square mask below.
+    if (ctx->model.proj_type == PROJECTOR_TYPE_MINICPMV ||
+        (ctx->model.proj_type == PROJECTOR_TYPE_MINICPMV4_6 && ctx->model.hparams.n_merge == 2)) {
+        const int patch = ctx->model.hparams.patch_size;
+        const int cols = img.nx() / patch;
+        const int rows = img.ny() / patch;
+        if (cols <= 0 || rows <= 0 || cols > 1024 || rows > 1024) {
+            throw std::runtime_error("MiniCPM-V: invalid position grid");
+        }
+    }
+
     switch (ctx->proj_type()) {
         case PROJECTOR_TYPE_GEMMA3:
         case PROJECTOR_TYPE_IDEFICS3:
@@ -4673,7 +4685,7 @@ bool clip_encode(struct clip_ctx * ctx, struct clip_encode_params * params) {
                 // inspired from siglip:
                 //    -> https://huggingface.co/HuggingFaceM4/siglip-so400m-14-980-flash-attn2-navit
                 //    -> https://huggingface.co/HuggingFaceM4/siglip-so400m-14-980-flash-attn2-navit/blob/d66538faeba44480d0bfaa42145eef26f9423199/modeling_siglip.py#L316
-                std::vector<int32_t> positions(pos_h * pos_w);
+                std::vector<int32_t> positions(num_patches);
                 int bucket_coords_h[1024];
                 int bucket_coords_w[1024];
                 for (int i = 0; i < pos_h; i++){
@@ -4717,7 +4729,7 @@ bool clip_encode(struct clip_ctx * ctx, struct clip_encode_params * params) {
                 const bool is_4x = hparams.n_merge == 2;
 
                 // SigLIP position buckets (same as resampler path)
-                std::vector<int32_t> positions(pos_h * pos_w);
+                std::vector<int32_t> positions(num_patches);
                 int bucket_coords_h[1024];
                 int bucket_coords_w[1024];
                 for (int i = 0; i < pos_h; i++){
@@ -4737,7 +4749,7 @@ bool clip_encode(struct clip_ctx * ctx, struct clip_encode_params * params) {
                 const int half_w = pos_w / 2;
 
                 auto make_ds_idx = [](int off_r, int off_c, int ds_h, int ds_w, int stride_w) {
-                    std::vector<int32_t> idx(ds_h * ds_w);
+                    std::vector<int32_t> idx(static_cast<size_t>(ds_h) * ds_w);
                     for (int i = 0; i < ds_h; i++) {
                         for (int j = 0; j < ds_w; j++) {
                             idx[i * ds_w + j] = (2*i + off_r) * stride_w + (2*j + off_c);
