@@ -171,14 +171,20 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
 
         builder = segment(clip, 'static std::unique_ptr<clip_graph> clip_get_graph_builder(',
                           'builder = std::make_unique<clip_graph_minicpmv4_6>')
+        start = 'std::unique_ptr<clip_graph> builder;'
+        grid = segment(builder, start, 'switch (ctx->proj_type())')[len(start):]
         preflight = builder.split('case PROJECTOR_TYPE_MINICPMV4_6:')[1].split('{', 1)[1]
         clip = clip[clip.index('// set inputs'):]
         clip = clip[:clip.index('        case PROJECTOR_TYPE_MIMOVL:')]
+        legacy = segment(clip, '        case PROJECTOR_TYPE_MINICPMV:',
+                         '// inputs for resampler projector')
+        legacy = legacy[legacy.index('{') + 1:]
         inputs = segment(clip, '        case PROJECTOR_TYPE_MINICPMV4_6:',
                          '        case PROJECTOR_TYPE_QWEN2VL:')
         inputs = inputs[inputs.index('{'):inputs.rindex('} break;') + 1]
         minicpm = Path(__file__).with_name('minicpm.cpp').read_text()
-        for token, code in [('PREFLIGHT', preflight), ('INPUTS', inputs)]:
+        for token, code in [('GRID', grid), ('PREFLIGHT', preflight),
+                            ('LEGACY', legacy), ('INPUTS', inputs)]:
             marker = f'// @{token}@'
             assert minicpm.count(marker) == 1, marker
             minicpm = minicpm.replace(marker, code)
@@ -244,7 +250,7 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
         raise
     finally:
         (out/'result.json').write_text(json.dumps(state,indent=2)+'\n')
-    print('PASS CPU repacking, KV indices, encoder and decoder embedding copies, RGB staging, MiniCPM-V window mask, Granite projector formatting, grammar, image positions, resize filters and Metal arithmetic')
+    print('PASS CPU repacking, KV indices, encoder and decoder embedding copies, RGB staging, MiniCPM-V grids and window mask, Granite projector formatting, grammar, image positions, resize filters and Metal arithmetic')
 
 
 if __name__ == '__main__':

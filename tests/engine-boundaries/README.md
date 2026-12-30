@@ -37,6 +37,17 @@ square grids check every float against independent four-token membership.
 Merge factor 2 must bypass the dense mask and its size limit. These tests
 exercise native code without loading projector weights or running a GPU.
 
+## MiniCPM-V position grids (D-075)
+
+Linux and macOS Rust CI also exercise the mask-free paths. In this
+fixture, 1 selects the legacy projector and 2 or 4 selects the 4.6 merge
+factor. Placeholder images check each empty or oversized axis and the
+1024 by 1024 limit without constructing a graph. The original factor 4
+mask checks remain active. Small square and rectangular grids and narrow
+strips at the axis limit exercise both position loops. Integer division
+gives independent expected buckets. Grouping the parent raster by row
+and column parity checks all four index vectors at each reduction.
+
 ## RGB image staging (D-067)
 
 The Linux and macOS jobs compile the batch checks and pixel copy from
