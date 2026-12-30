@@ -102,3 +102,7 @@ WP5 ablation hook is the project's first vendored patch.
   position counts before graph construction. Reuse the patch count for
   MiniMax M3 coordinate reservations and the tile count for both window
   maps. Keep mask lengths and row offsets in `size_t`.
+
+- `0022-vision-merge-layout.diff` (D-077) checks padded dimensions and
+  byte strides before the first reshape in `build_patch_merge_permute`.
+  Keep channel products in 64 bits and preserve the original tile order.

@@ -17,7 +17,7 @@ from `../rust/rebirth-llm/build.rs` via the `cmake` build-dependency.
 | Upstream release tarball | `https://github.com/ggml-org/llama.cpp/archive/refs/tags/b10828.tar.gz` |
 | Release tarball SHA256 | `da0a960b36505081df726d35552ae71e84c5b7da313d41d9c52055f0d85b0247` |
 | Pruned tree SHA256 (pre-patch) | `e89c0d0b00b6d31cccf55ff5463a06455617341c15b966d5daeda89fb03b27b5` |
-| Pruned tree SHA256 (post-patch) | `28f3af8732ffe8bf56161b2c149237909f45c21129d588eaece29063a3a52fc9` |
+| Pruned tree SHA256 (post-patch) | `3ecf028e66b77f3b01a1b62ced0c5113a68ad1985dee3ba54c9e5237a231aa3b` |
 
 D-032 advances b9726 to b10828 (commit
 `3ad1ba7336986d98592d3e28cafd1a406715351f`) for native Spark 2.5 support.
@@ -301,3 +301,10 @@ construction for MiniMax M3, Qwen2.5-VL, EXAONE 4.5 and YoutuVL. Use the
 checked count for MiniMax coordinates and both directions of the window
 map. The b10828 pin, upstream archive and pre-patch tree are unchanged.
 See `tests/engine-boundaries/README.md` for the regression.
+
+## D-077 — Vision patch merge layout
+
+Patch 0022 checks the padded grid, channels and byte strides before
+reshaping the vision tensor. Preserve the two permutations and their
+axis order. The b10828 pin, upstream archive and pre-patch tree are
+unchanged. See `tests/engine-boundaries/README.md` for the regression.

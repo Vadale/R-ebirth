@@ -61,6 +61,15 @@ The fixture uses a stable sort of raster tile IDs to check both maps. It
 also verifies every coordinate plane and mask entry against tile membership.
 Only small grids allocate inputs. No model or GPU is required.
 
+## Vision patch merge layout (D-077)
+
+Linux and macOS Rust CI compile the merge helper from `clip.cpp` under
+ASan and UBSan. The fixture records tensor shapes without allocating
+their data. It checks both permutations, intermediate channel counts,
+rectangular grids, padding and merge factors 2, 3 and 4. Inconsistent
+inputs and dimensions beyond the signed stride range must be rejected
+before the first reshape. The fixture checks graph construction only.
+
 ## RGB image staging (D-067)
 
 The Linux and macOS jobs compile the batch checks and pixel copy from

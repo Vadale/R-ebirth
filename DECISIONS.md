@@ -2621,3 +2621,17 @@ representability only. Available memory still depends on the device.
 Keep the existing coordinate order, window selection, preprocessor and
 other projectors. No public API, dependency, model or reference change.
 Retain the model-free grid tests when updating the engine.
+
+## D-077 — Vision patch merge layout
+
+Approved 2026-12-30. Apply patch 0022 to llama.cpp b10828. Retain the
+tensor's channel width in 64 bits and align both spatial axes in that
+type. Check that the input count matches the unpadded grid. Bound the
+padded count and outer byte stride by division before the first reshape.
+The pinned `ggml_permute` uses signed int temporaries for dimensions and
+byte strides. Each padded axis contains at least one full tile, so this
+bound also covers both intermediate channel widths.
+
+Preserve padding, axis order, interpolation, other graph paths and error
+transport. No public API, dependency, model or reference change. Retain
+the model-free merge regressions when updating the engine.
