@@ -175,6 +175,12 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
         assert fixture.count('// @MERGE@') == 1
         (out / 'merge.cpp').write_text(fixture.replace('// @MERGE@', merge))
 
+        fused = segment(clip, 'cur = build_mm(layer.qkv_w, cur);', 'if (layer.q_norm) {')
+        split = fused.split('}', 1)[1]  # after the optional bias
+        fixture = Path(__file__).with_name('qkv.cpp').read_text()
+        assert fixture.count('// @QKV@') == 1
+        (out / 'qkv.cpp').write_text(fixture.replace('// @QKV@', split))
+
         builder = segment(clip, 'static std::unique_ptr<clip_graph> clip_get_graph_builder(',
                           'builder = std::make_unique<clip_graph_minicpmv4_6>')
         start = 'std::unique_ptr<clip_graph> builder;'
@@ -257,7 +263,7 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
                                     + '\n'.join(structs) + '\n' + metal_test)
         flags = ['-std=c++17','-O1','-g','-fsanitize=address,undefined',
                  '-fno-sanitize-recover=all','-fno-omit-frame-pointer']
-        for name in ['resize','repack','kv','embedding','rgb','minicpm','grids','merge','granite','grammar','image','metal']:
+        for name in ['resize','repack','kv','embedding','rgb','minicpm','grids','merge','qkv','granite','grammar','image','metal']:
             extra = ['-Werror=format', '-I'+str(vendor/'tools/mtmd')] if name in ('granite', 'minicpm', 'rgb', 'resize', 'grids', 'merge') else []
             if name == 'repack':
                 extra = ['-I'+str(vendor/'ggml/src'), '-I'+str(vendor/'ggml/src/ggml-cpu')]
@@ -272,7 +278,7 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
         raise
     finally:
         (out/'result.json').write_text(json.dumps(state,indent=2)+'\n')
-    print('PASS CPU repacking, KV indices, encoder and decoder embedding copies, RGB staging, MiniCPM-V grids and window mask, projector index grids, patch merge layouts, Granite projector formatting, grammar, image positions, resize filters and Metal arithmetic')
+    print('PASS CPU repacking, KV indices, encoder and decoder embedding copies, RGB staging, MiniCPM-V grids and window mask, projector index grids, patch merge layouts, fused QKV views, Granite projector formatting, grammar, image positions, resize filters and Metal arithmetic')
 
 
 if __name__ == '__main__':

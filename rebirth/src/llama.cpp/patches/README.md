@@ -106,3 +106,7 @@ WP5 ablation hook is the project's first vendored patch.
 - `0022-vision-merge-layout.diff` (D-077) checks padded dimensions and
   byte strides before the first reshape in `build_patch_merge_permute`.
   Keep channel products in 64 bits and preserve the original tile order.
+
+- `0023-vision-fused-qkv.diff` (D-078) validates the projected matrix
+  and computes the fused attention offsets from a 64-bit head product
+  before creating the three views in `build_vit`.
