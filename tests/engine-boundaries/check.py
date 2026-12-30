@@ -169,6 +169,12 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
             rgb = rgb.replace(marker, code)
         (out / 'rgb.cpp').write_text(rgb)
 
+        merge = segment(clip, 'ggml_tensor * clip_graph::build_patch_merge_permute(',
+                        'static std::unique_ptr<clip_graph> clip_get_graph_builder(')
+        fixture = Path(__file__).with_name('merge.cpp').read_text()
+        assert fixture.count('// @MERGE@') == 1
+        (out / 'merge.cpp').write_text(fixture.replace('// @MERGE@', merge))
+
         builder = segment(clip, 'static std::unique_ptr<clip_graph> clip_get_graph_builder(',
                           'builder = std::make_unique<clip_graph_minicpmv4_6>')
         start = 'std::unique_ptr<clip_graph> builder;'
@@ -251,8 +257,8 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
                                     + '\n'.join(structs) + '\n' + metal_test)
         flags = ['-std=c++17','-O1','-g','-fsanitize=address,undefined',
                  '-fno-sanitize-recover=all','-fno-omit-frame-pointer']
-        for name in ['resize','repack','kv','embedding','rgb','minicpm','grids','granite','grammar','image','metal']:
-            extra = ['-Werror=format', '-I'+str(vendor/'tools/mtmd')] if name in ('granite', 'minicpm', 'rgb', 'resize', 'grids') else []
+        for name in ['resize','repack','kv','embedding','rgb','minicpm','grids','merge','granite','grammar','image','metal']:
+            extra = ['-Werror=format', '-I'+str(vendor/'tools/mtmd')] if name in ('granite', 'minicpm', 'rgb', 'resize', 'grids', 'merge') else []
             if name == 'repack':
                 extra = ['-I'+str(vendor/'ggml/src'), '-I'+str(vendor/'ggml/src/ggml-cpu')]
             run(name+'-compile',[args.cxx,*flags,'-I'+str(vendor/'src'),
@@ -266,7 +272,7 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
         raise
     finally:
         (out/'result.json').write_text(json.dumps(state,indent=2)+'\n')
-    print('PASS CPU repacking, KV indices, encoder and decoder embedding copies, RGB staging, MiniCPM-V grids and window mask, projector index grids, Granite projector formatting, grammar, image positions, resize filters and Metal arithmetic')
+    print('PASS CPU repacking, KV indices, encoder and decoder embedding copies, RGB staging, MiniCPM-V grids and window mask, projector index grids, patch merge layouts, Granite projector formatting, grammar, image positions, resize filters and Metal arithmetic')
 
 
 if __name__ == '__main__':

@@ -151,3 +151,10 @@ construction for MiniMax M3, Qwen2.5-VL, EXAONE 4.5 and YoutuVL. Use the
 checked count for MiniMax coordinates and both directions of the window
 map. The b10828 pin, upstream archive and pre-patch tree are unchanged.
 See `tests/engine-boundaries/README.md` for the regression.
+
+## D-077 — Vision patch merge layout
+
+Patch 0022 checks the padded grid, channels and byte strides before
+reshaping the vision tensor. Preserve the two permutations and their
+axis order. The b10828 pin, upstream archive and pre-patch tree are
+unchanged. See `tests/engine-boundaries/README.md` for the regression.

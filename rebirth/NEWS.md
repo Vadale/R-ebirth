@@ -1,5 +1,8 @@
 # relm development version
 
+* Reject inconsistent vision patch grids and padded tensor layouts that
+  exceed the engine's signed stride range before merging image patches.
+
 * Check image grids before building the vision graph for MiniMax M3,
   Qwen2.5-VL, EXAONE 4.5 and YoutuVL. Reject incomplete tiles and
   unsupported position counts through the existing error path.
