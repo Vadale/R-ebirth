@@ -48,6 +48,19 @@ strips at the axis limit exercise both position loops. Integer division
 gives independent expected buckets. Grouping the parent raster by row
 and column parity checks all four index vectors at each reduction.
 
+## Projector index grids (D-076)
+
+Linux and macOS Rust CI compile the pre-graph check and both input branches
+from `clip.cpp`. Placeholder dimensions cover empty and incomplete tiles,
+class tokens, signed graph limits and a width above 1024 patches. MiniMax
+M3 uses merge factors 1 through 4. The three window-capable projectors
+exercise both selector conventions, disabled and default windows, partial
+edge windows and a window too small for one tile.
+
+The fixture uses a stable sort of raster tile IDs to check both maps. It
+also verifies every coordinate plane and mask entry against tile membership.
+Only small grids allocate inputs. No model or GPU is required.
+
 ## RGB image staging (D-067)
 
 The Linux and macOS jobs compile the batch checks and pixel copy from

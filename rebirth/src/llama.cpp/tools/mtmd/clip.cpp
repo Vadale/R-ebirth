@@ -930,6 +930,25 @@ ggml_tensor * clip_graph::build_patch_merge_permute(ggml_tensor * cur, int scale
 static std::unique_ptr<clip_graph> clip_get_graph_builder(clip_ctx * ctx, const clip_image_f32_batch & imgs,
                                                             const clip_encode_params * params = nullptr) {
     const clip_image_f32 & img = imgs.entries[0];
+
+    // Check complete merge tiles before the graph computes signed patch counts.
+    const auto type = ctx->model.proj_type;
+    const bool minimax = type == PROJECTOR_TYPE_MINIMAX_M3;
+    if (minimax || type == PROJECTOR_TYPE_QWEN25VL || type == PROJECTOR_TYPE_EXAONE4_5 || type == PROJECTOR_TYPE_YOUTUVL) {
+        const auto & hp = ctx->model.hparams;
+        const int merge = minimax ? hp.n_merge : 2;
+        const int cols = img.nx() / hp.patch_size;
+        const int rows = img.ny() / hp.patch_size;
+        // MiniMax has separate height and width vectors. The other graphs
+        // store four position planes in a single tensor with an int length.
+        const size_t limit = std::min<size_t>(INT32_MAX, std::vector<int32_t>().max_size()) / (minimax ? 1 : 4);
+        if (ctx->model.class_embedding || cols <= 0 || rows <= 0 || merge <= 0 ||
+            img.nx() % hp.patch_size || img.ny() % hp.patch_size ||
+            cols % merge || rows % merge || static_cast<size_t>(cols) > limit / rows) {
+            throw std::runtime_error("invalid or oversized vision merge grid");
+        }
+    }
+
     std::unique_ptr<clip_graph> builder;
 
     // Mask-free MiniCPM-V paths also fill fixed 1024-entry position tables.
@@ -4882,8 +4901,8 @@ bool clip_encode(struct clip_ctx * ctx, struct clip_encode_params * params) {
                 const int gh = image_size_height / patch_size;
                 const int gw = image_size_width  / patch_size;
                 std::vector<int32_t> pos_h, pos_w;
-                pos_h.reserve(gh * gw);
-                pos_w.reserve(gh * gw);
+                pos_h.reserve(num_patches);
+                pos_w.reserve(num_patches);
                 for (int bh = 0; bh < gh / n_merge; bh++)
                 for (int bw = 0; bw < gw / n_merge; bw++)
                 for (int mh = 0; mh < n_merge; mh++)
@@ -4921,8 +4940,7 @@ bool clip_encode(struct clip_ctx * ctx, struct clip_encode_params * params) {
         case PROJECTOR_TYPE_EXAONE4_5:
         case PROJECTOR_TYPE_YOUTUVL:
             {
-                // pw * ph = number of tokens output by ViT after apply patch merger
-                // ipw * ipw = number of vision token been processed inside ViT
+                // Each complete 2x2 tile contributes one entry to both maps.
                 const bool use_window_attn =
                     (ctx->model.proj_type == PROJECTOR_TYPE_QWEN25VL || ctx->model.proj_type == PROJECTOR_TYPE_EXAONE4_5)
                         ? hparams.n_wa_pattern > 0
@@ -4930,18 +4948,21 @@ bool clip_encode(struct clip_ctx * ctx, struct clip_encode_params * params) {
                 const int merge_ratio = 2;
                 const int pw  = image_size_width  / patch_size / merge_ratio;
                 const int ph  = image_size_height / patch_size / merge_ratio;
-                const int ipw = image_size_width  / patch_size;
-                const int iph = image_size_height / patch_size;
+                const int n_tiles = num_patches / (merge_ratio * merge_ratio);
 
-                std::vector<int> idx    (ph * pw);
-                std::vector<int> inv_idx(ph * pw);
+                std::vector<int> idx    (n_tiles);
+                std::vector<int> inv_idx(n_tiles);
 
                 if (use_window_attn) {
                     const int attn_window_size = hparams.attn_window_size > 0 ? hparams.attn_window_size : 112;
                     const int grid_window = attn_window_size / patch_size / merge_ratio;
+                    const size_t side = static_cast<size_t>(num_patches);
+                    if (grid_window <= 0 || side > std::vector<float>().max_size() / side) {
+                        throw std::runtime_error("invalid or oversized attention window grid");
+                    }
                     int dst = 0;
                     // [num_vision_tokens, num_vision_tokens] attention mask tensor
-                    std::vector<float> mask(pow(ipw * iph, 2), std::numeric_limits<float>::lowest());
+                    std::vector<float> mask(side * side, std::numeric_limits<float>::lowest());
                     int mask_row = 0;
 
                     for (int y = 0; y < ph; y += grid_window) {
@@ -4962,7 +4983,7 @@ bool clip_encode(struct clip_ctx * ctx, struct clip_encode_params * params) {
                             }
 
                             for (int r=0; r < win_h * win_w * merge_ratio * merge_ratio; r++) {
-                                int row_offset = mask_row * (ipw * iph);
+                                const size_t row_offset = mask_row * side;
                                 std::fill(
                                     mask.begin() + row_offset + (dst_0 * merge_ratio * merge_ratio),
                                     mask.begin() + row_offset + (dst   * merge_ratio * merge_ratio),
@@ -4976,7 +4997,7 @@ bool clip_encode(struct clip_ctx * ctx, struct clip_encode_params * params) {
                     set_input_i32("inv_window_idx", inv_idx);
                     set_input_f32("window_mask",    mask);
                 } else {
-                    for (int i = 0; i < ph * pw; i++) {
+                    for (int i = 0; i < n_tiles; i++) {
                         idx[i] = i;
                     }
                 }

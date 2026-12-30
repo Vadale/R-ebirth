@@ -97,3 +97,8 @@ WP5 ablation hook is the project's first vendored patch.
 - `0020-minicpm-grid.diff` (D-075) checks the fixed position table limits
   on both mask-free MiniCPM-V paths before graph construction. Reuse
   the patch count for positions and size downsampling vectors in `size_t`.
+
+- `0021-vision-index-grids.diff` (D-076) checks grid alignment and
+  position counts before graph construction. Reuse the patch count for
+  MiniMax M3 coordinate reservations and the tile count for both window
+  maps. Keep mask lengths and row offsets in `size_t`.
