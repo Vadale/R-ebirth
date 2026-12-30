@@ -70,6 +70,15 @@ rectangular grids, padding and merge factors 2, 3 and 4. Inconsistent
 inputs and dimensions beyond the signed stride range must be rejected
 before the first reshape. The fixture checks graph construction only.
 
+## Fused vision QKV views (D-078)
+
+Linux and macOS Rust CI compile the split from `clip.cpp` under ASan
+and UBSan. The fixture records all three view calls and checks their
+order, offsets and strides across heads, positions and batches. Cover
+padded rows, both signed offset boundaries and inconsistent layouts
+without allocating large tensors. Invalid layouts must fail before the
+first view. The fixture does not execute a model or attention kernels.
+
 ## RGB image staging (D-067)
 
 The Linux and macOS jobs compile the batch checks and pixel copy from

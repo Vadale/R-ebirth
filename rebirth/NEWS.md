@@ -1,5 +1,8 @@
 # relm development version
 
+* Check the layout of fused vision attention before splitting queries,
+  keys and values. Preserve large offsets when a model uses wide heads.
+
 * Reject inconsistent vision patch grids and padded tensor layouts that
   exceed the engine's signed stride range before merging image patches.
 

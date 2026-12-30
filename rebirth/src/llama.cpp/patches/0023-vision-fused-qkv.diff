@@ -1,0 +1,49 @@
+diff --git a/tools/mtmd/clip.cpp b/tools/mtmd/clip.cpp
+index d58f240..0f84ef7 100644
+--- a/tools/mtmd/clip.cpp
++++ b/tools/mtmd/clip.cpp
+@@ -389,22 +389,27 @@ ggml_tensor * clip_graph::build_vit(
+                 }
+
+-                // Q/K/V as [d_head, n_head, n_pos, B], the batch stride is cur->nb[1]*n_pos.
+-                Qcur = ggml_view_4d(ctx0, cur, d_head, n_head, n_pos, B,
+-                /* nb1    */ ggml_row_size(cur->type, d_head),
+-                /* nb2    */ cur->nb[1],
+-                /* nb3    */ cur->nb[1] * n_pos,
+-                /* offset */ 0);
++                // Each projected row holds Q, K and V in order. Widen before multiplying
++                // and check the flattened matrix before computing byte offsets or strides.
++                const int64_t width = int64_t(n_head) * d_head;
++                const size_t row_bytes = cur->nb[1];
++                const size_t element_bytes = ggml_type_size(cur->type);
++                if (d_head <= 0 || n_head <= 0 || n_pos <= 0 || B <= 0 ||
++                    width > cur->ne[0] / 3 || n_pos > cur->ne[1] / B ||
++                    ggml_blck_size(cur->type) != 1 || element_bytes == 0 || row_bytes == 0 ||
++                    uint64_t(cur->ne[0]) > row_bytes / element_bytes ||
++                    uint64_t(cur->ne[1]) > std::numeric_limits<size_t>::max() / row_bytes) {
++                    throw std::runtime_error("invalid fused QKV projection layout");
++                }
+
+-                Kcur = ggml_view_4d(ctx0, cur, d_head, n_head, n_pos, B,
+-                /* nb1    */ ggml_row_size(cur->type, d_head),
+-                /* nb2    */ cur->nb[1],
+-                /* nb3    */ cur->nb[1] * n_pos,
+-                /* offset */ ggml_row_size(cur->type, n_head * d_head));
+-
+-                Vcur = ggml_view_4d(ctx0, cur, d_head, n_head, n_pos, B,
+-                /* nb1    */ ggml_row_size(cur->type, d_head),
+-                /* nb2    */ cur->nb[1],
+-                /* nb3    */ cur->nb[1] * n_pos,
+-                /* offset */ ggml_row_size(cur->type, 2 * n_head * d_head));
++                const size_t head_bytes = ggml_row_size(cur->type, d_head);
++                const size_t projection_bytes = ggml_row_size(cur->type, width);
++                const size_t batch_bytes = row_bytes * n_pos;
++                const auto view = [&](size_t offset) {
++                    return ggml_view_4d(ctx0, cur, d_head, n_head, n_pos, B,
++                                        head_bytes, row_bytes, batch_bytes, offset);
++                };
++                Qcur = view(0);
++                Kcur = view(projection_bytes);
++                Vcur = view(2 * projection_bytes);
+
+                 if (layer.q_norm) {

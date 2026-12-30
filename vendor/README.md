@@ -158,3 +158,10 @@ Patch 0022 checks the padded grid, channels and byte strides before
 reshaping the vision tensor. Preserve the two permutations and their
 axis order. The b10828 pin, upstream archive and pre-patch tree are
 unchanged. See `tests/engine-boundaries/README.md` for the regression.
+
+## D-078 — Fused vision QKV views
+
+Patch 0023 validates the projected matrix before splitting each row
+into query, key and value views. Keep the existing batch and head order.
+The b10828 pin, upstream archive and pre-patch tree are unchanged.
+See `tests/engine-boundaries/README.md` for the regression.

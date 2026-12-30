@@ -2635,3 +2635,19 @@ bound also covers both intermediate channel widths.
 Preserve padding, axis order, interpolation, other graph paths and error
 transport. No public API, dependency, model or reference change. Retain
 the model-free merge regressions when updating the engine.
+
+## D-078 — Fused vision QKV views
+
+Approved 2026-12-31. Apply patch 0023 to llama.cpp b10828. In the
+fused branch of `build_vit`, the head width may be explicit. Multiply
+the two positive int dimensions in 64 bits. Check three spans against
+the projected row and the position and batch counts against its row
+count by division. The matrix product and optional bias produce scalar
+elements. Bound the row size by the byte pitch and the total storage
+by the size range before computing offsets. This also covers the last
+value in the final batch.
+
+Retain the ggml row size conversion, actual row pitch, view order and
+existing error path. Leave separate projections and attention arithmetic
+unchanged. No public API, dependency, model or reference change. Keep
+the model-free view regressions when updating the engine.
