@@ -143,3 +143,11 @@ merge factor 2 graphs. Patch 0011 already checks the dense mask path.
 Position vectors use the validated patch count. Downsampling vectors
 use size_t from the first factor. The b10828 pin, upstream archive and
 pre-patch tree are unchanged. See `tests/engine-boundaries/README.md`.
+
+## D-076 — Vision projector index grids
+
+Patch 0021 validates the patch count and merge alignment before graph
+construction for MiniMax M3, Qwen2.5-VL, EXAONE 4.5 and YoutuVL. Use the
+checked count for MiniMax coordinates and both directions of the window
+map. The b10828 pin, upstream archive and pre-patch tree are unchanged.
+See `tests/engine-boundaries/README.md` for the regression.

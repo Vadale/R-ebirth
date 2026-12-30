@@ -174,8 +174,11 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
         start = 'std::unique_ptr<clip_graph> builder;'
         grid = segment(builder, start, 'switch (ctx->proj_type())')[len(start):]
         preflight = builder.split('case PROJECTOR_TYPE_MINICPMV4_6:')[1].split('{', 1)[1]
+        first = 'const clip_image_f32 & img = imgs.entries[0];'
+        merged_grid = segment(builder, first, start)[len(first):]
         clip = clip[clip.index('// set inputs'):]
-        clip = clip[:clip.index('        case PROJECTOR_TYPE_MIMOVL:')]
+        stop = '        case PROJECTOR_TYPE_MIMOVL:'
+        clip = clip[:clip.index(stop) + len(stop)]
         legacy = segment(clip, '        case PROJECTOR_TYPE_MINICPMV:',
                          '// inputs for resampler projector')
         legacy = legacy[legacy.index('{') + 1:]
@@ -189,6 +192,19 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
             assert minicpm.count(marker) == 1, marker
             minicpm = minicpm.replace(marker, code)
         (out / 'minicpm.cpp').write_text(minicpm)
+
+        grids = Path(__file__).with_name('grids.cpp').read_text()
+        assert grids.count('// @GRID@') == 1
+        grids = grids.replace('// @GRID@', merged_grid)
+        for tag, end, token in [('MINIMAX_M3', 'DOTS_OCR', 'MINIMAX'),
+                                ('QWEN25VL', 'MIMOVL', 'WINDOW')]:
+            block = segment(clip, '        case PROJECTOR_TYPE_' + tag + ':',
+                            '        case PROJECTOR_TYPE_' + end + ':')
+            block = block[block.index('{'):block.rindex('} break;') + 1]
+            marker = f'// @{token}@'
+            assert grids.count(marker) == 1, marker
+            grids = grids.replace(marker, block)
+        (out / 'grids.cpp').write_text(grids)
 
         image_parts = []
         for tag, end, name in [('QWEN2VL', 'STEP3VL', 'qwen'),
@@ -235,8 +251,8 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
                                     + '\n'.join(structs) + '\n' + metal_test)
         flags = ['-std=c++17','-O1','-g','-fsanitize=address,undefined',
                  '-fno-sanitize-recover=all','-fno-omit-frame-pointer']
-        for name in ['resize','repack','kv','embedding','rgb','minicpm','granite','grammar','image','metal']:
-            extra = ['-Werror=format', '-I'+str(vendor/'tools/mtmd')] if name in ('granite', 'minicpm', 'rgb', 'resize') else []
+        for name in ['resize','repack','kv','embedding','rgb','minicpm','grids','granite','grammar','image','metal']:
+            extra = ['-Werror=format', '-I'+str(vendor/'tools/mtmd')] if name in ('granite', 'minicpm', 'rgb', 'resize', 'grids') else []
             if name == 'repack':
                 extra = ['-I'+str(vendor/'ggml/src'), '-I'+str(vendor/'ggml/src/ggml-cpu')]
             run(name+'-compile',[args.cxx,*flags,'-I'+str(vendor/'src'),
@@ -250,7 +266,7 @@ extern "C" void ggml_abort(const char *, int, const char *, ...) { abort(); }
         raise
     finally:
         (out/'result.json').write_text(json.dumps(state,indent=2)+'\n')
-    print('PASS CPU repacking, KV indices, encoder and decoder embedding copies, RGB staging, MiniCPM-V grids and window mask, Granite projector formatting, grammar, image positions, resize filters and Metal arithmetic')
+    print('PASS CPU repacking, KV indices, encoder and decoder embedding copies, RGB staging, MiniCPM-V grids and window mask, projector index grids, Granite projector formatting, grammar, image positions, resize filters and Metal arithmetic')
 
 
 if __name__ == '__main__':

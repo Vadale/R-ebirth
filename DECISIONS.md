@@ -2602,3 +2602,22 @@ parent indices. Reuse the patch count for positions and multiply in
 coordinate order, merge factors and other projectors. No interface,
 dependency or reference change. Retain the model-free grid regressions
 when updating the engine.
+
+## D-076 — Vision projector index grids
+
+Approved 2026-12-30. Apply patch 0021 to llama.cpp b10828. Check each
+processed image grid before the graph constructor multiplies the axes.
+MiniMax M3 uses the configured merge factor and two separate coordinate
+vectors. Qwen2.5-VL, EXAONE 4.5 and YoutuVL use 2 by 2 tiles and a single
+tensor with four position planes. Require complete tiles and bound the
+signed graph and vector lengths by division.
+
+Reuse the patch count for both MiniMax reservations. Size both index maps
+from the number of tiles and use that same length in the identity path.
+An active window must span a tile. Check the square mask length against
+vector capacity and keep its row offsets in `size_t`. These checks concern
+representability only. Available memory still depends on the device.
+
+Keep the existing coordinate order, window selection, preprocessor and
+other projectors. No public API, dependency, model or reference change.
+Retain the model-free grid tests when updating the engine.

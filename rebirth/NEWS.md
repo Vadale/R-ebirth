@@ -1,5 +1,9 @@
 # relm development version
 
+* Check image grids before building the vision graph for MiniMax M3,
+  Qwen2.5-VL, EXAONE 4.5 and YoutuVL. Reject incomplete tiles and
+  unsupported position counts through the existing error path.
+
 * Reject empty MiniCPM-V patch grids or axes longer than 1,024 patches
   before building the vision graph. This also covers legacy models and
   MiniCPM-V 4.6 with merge factor 2.
